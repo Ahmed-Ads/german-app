@@ -6995,9 +6995,6 @@ function reinforcePlural(catId, idx){
   saveProgressSoon();
 }
 
-function categoryWords(catId){
-  return CATEGORIES.find(c=>c.id===catId).words;
-}
 
 // Pool of {catId, idx} for every word the learner has already been
 // introduced to (unlocked) in any category they've started practicing.
@@ -7157,9 +7154,6 @@ function evaluateWrittenAnswer(inputVal, targetWord, category){
   if(!val) return { ok: false, empty: true };
 
   const given = normalizeDe(val).replace(/\s+/g, ' ');
-  const wantArticle = category && category.hasArticles && Boolean(targetWord.a);
-  const correctWithArt = wantArticle ? `${targetWord.a} ${targetWord.n}` : targetWord.n;
-  const normCorrectWithArt = normalizeDe(correctWithArt);
   const normWordOnly = normalizeDe(targetWord.n);
 
   let ok = false;
@@ -7703,9 +7697,6 @@ function genderTag(article){
   const a = article.toLowerCase().trim();
   return `<span class="gender-tag ${a}">${a}</span>`;
 }
-function colorArticle(article){
-  return genderTag(article);
-}
 
 /* ---------- Starred Words ---------- */
 let starredSet = new Set();
@@ -7896,7 +7887,6 @@ function srsDuePool(){
   });
   return pool;
 }
-function getSrsDueWords(){ return srsDuePool(); }
 
 /* ---------- Daily Goal ---------- */
 function getDailyGoalUpdatedAt(){
@@ -8915,14 +8905,6 @@ if(typeof window !== 'undefined'){
 
 function pluralReady(cat){ return cat.hasArticles && cat.words.every(w => w.pl !== undefined); }
 
-function applyUmlaut(word){
-  const m = word.match(/[aouAOU]/g);
-  if(!m) return word;
-  const lastVowel = m[m.length-1];
-  const lastIdx = word.lastIndexOf(lastVowel);
-  const rep = { 'a':'ä', 'o':'ö', 'u':'ü', 'A':'Ä', 'O':'Ö', 'U':'Ü' }[lastVowel];
-  return word.slice(0, lastIdx) + rep + word.slice(lastIdx+1);
-}
 
 function pluralDistractors(targetWord, cat){
   const correct = (typeof targetWord === 'object' && targetWord && targetWord.pl ? targetWord.pl : (typeof cat === 'string' ? cat : (typeof targetWord === 'string' ? targetWord : ''))).trim();
