@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="تطبيق ويب تقدمي (PWA) تفاعلي لمتحدثي العربية لإتقان 1601 كلمة ألمانية وقواعدها مع صيغ الجمع والتكرار المتباعد">
-<meta name="theme-color" content="#171512">
+<meta name="theme-color" content="#10242F">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="تعلّم الألمانية">
@@ -50,7 +50,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<noscript><div style="text-align:center;padding:16px;background:#fde8e8;color:#9b1c1c;font-family:sans-serif;font-size:15px;">هذا التطبيق يحتاج تفعيل JavaScript للعمل بشكل صحيح.</div></noscript>
+<noscript><div style="text-align:center;padding:16px;background:var(--color-wrong-surface);color:var(--color-wrong);font-family:sans-serif;font-size:15px;">هذا التطبيق يحتاج تفعيل JavaScript للعمل بشكل صحيح.</div></noscript>
 <main class="wrap" id="app" role="main"></main>
 
 <script src="firebase-config.js"></script>
@@ -98,7 +98,7 @@ function loadFirebaseSyncBundle() {
 window.loadFirebaseSyncBundle = loadFirebaseSyncBundle;
 
 /* ======================= DATA ======================= */
-const PALETTE = ['#C8342A','#1E4FA3','#EBB111','#2C6E49'];
+const PALETTE = ['var(--color-die)','var(--color-der)','var(--color-gold)','var(--color-das)'];
 
 
 /* Conjugation data for verbs (stored outside CATEGORIES to keep canonical vocab hash focused) */
@@ -6432,7 +6432,7 @@ const UNLOCK_STEP = 5;
 function starGlyph(){
   return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">`+
     `<path class="st-outline" d="M12 2l2.9 6.26L22 9.27l-5 5.14 1.18 7.09L12 18.18l-6.18 3.32L7 14.41 2 9.27l7.1-1.01L12 2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`+
-    `<path class="st-solid" d="M12 2l2.9 6.26L22 9.27l-5 5.14 1.18 7.09L12 18.18l-6.18 3.32L7 14.41 2 9.27l7.1-1.01L12 2z" fill="#EBB111"/>`+
+    `<path class="st-solid" d="M12 2l2.9 6.26L22 9.27l-5 5.14 1.18 7.09L12 18.18l-6.18 3.32L7 14.41 2 9.27l7.1-1.01L12 2z"/>`+
     `</svg>`;
 }
 
@@ -8330,7 +8330,7 @@ function buildFeedbackHtml(w, cat, ok, correctText, isPluralMode, context){
       pluralLine = `
         <div class="fb-plural-badge fb-plural-uncountable">
           <span class="pl-label">صيغة الجمع:</span>
-          <span class="pl-text" style="color:#42403b;font-size:13px;">(لا جمع له — اسم غير معدود)</span>
+          <span class="pl-text" style="color:var(--color-text-secondary);font-size:13px;">(لا جمع له — اسم غير معدود)</span>
         </div>`;
     }
   }
@@ -8700,7 +8700,7 @@ function renderConjExercise(){
           ${missedList.map(m => {
             const mw = cat.words[m.verbIdx];
             const wrong = m.stages.map((ok, i) => ok ? null : STAGE_NAMES[i]).filter(Boolean);
-            return `<details style="margin-bottom:8px;border:1px solid #e5e1d8;border-radius:10px;padding:8px 12px;">
+            return `<details style="margin-bottom:8px;border:1px solid var(--color-hairline);border-radius:10px;padding:8px 12px;">
               <summary style="cursor:pointer;font-weight:700;"><span class="de" lang="de" dir="ltr">${escapeHtml(mw.n)}</span> · ${escapeHtml(mw.ar)}</summary>
               <div class="fbnote">أخطأتَ في: ${wrong.join('، ')}</div>
               ${renderVerbPanel(mw.id)}
@@ -8713,7 +8713,7 @@ function renderConjExercise(){
         <div class="done-icon">${score === totalVerbs ? '🌟' : score > 0 ? '🎉' : '💪'}</div>
         <h2>اكتملت الجولة!</h2>
         <div class="done-sub">${score} / ${totalVerbs} أفعال تم تصريفها بشكل مثالي (${pct}%)</div>
-        <div class="done-meta" style="margin-top:14px;font-size:14.5px;color:#42403b;line-height:1.5;">
+        <div class="done-meta" style="margin-top:14px;font-size:14.5px;color:var(--color-text-secondary);line-height:1.5;">
           <b>${mastered}</b> / <b>${cat.words.length}</b> فعلاً أتقنتَ تصريفه حتى الآن
         </div>
         ${missedHtml}
@@ -9269,7 +9269,7 @@ function renderHome(){
       <div class="cat-shape" style="background:${color};border-radius:${i%2===0?'50%':'6px'}"></div>
       <h3>${c.ar}</h3>
       <span class="de" lang="de" dir="ltr">${c.de}${miniSpeak(speakText(c))}</span>
-      <div class="bar-bg"><div class="bar-fill" style="width:${(mcqPct+wPct)/2}%;background:${color}"></div></div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${(mcqPct+wPct)/2}%;background:var(--color-text)"></div></div>
       <div class="cat-meta">${core} كلمة أساسية${extra>0 ? ` + ${extra} إضافية` : ''} · اختيار ${mcqPct}% · كتابة ${wPct}%</div>
     </div>`;
   }).join('');
@@ -9290,36 +9290,36 @@ function renderHome(){
       <div id="searchResults" class="search-results-panel" style="display:none;"></div>
     </div>
 
-    <p style="color:#42403b;font-size:14px;margin-bottom:18px;">اختر قسمًا لتبدأ التدريب على كلماته</p>
+    <p style="color:var(--color-text-secondary);font-size:14px;margin-bottom:18px;">اختر قسمًا لتبدأ التدريب على كلماته</p>
     
     <!-- Smart SRS Daily Review Card -->
-    <div class="cat-card card-srs-review" id="srsReviewCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid #2C6E49;cursor:pointer;${srsDuePool().length===0?'filter:none;':''}">
+    <div class="cat-card card-srs-review" id="srsReviewCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-correct);cursor:pointer;${srsDuePool().length===0?'filter:none;':''}">
       <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;color:#1B5E20;">📅 مراجعة اليوم الذكية (SRS)</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:#42403b;">${srsDuePool().length > 0 ? `${srsDuePool().length} كلمة مستحقة للمراجعة اليوم بحسب فترات النسيان` : 'تمت مراجعة كل كلمات اليوم بنجاح 🎉'}</span>
+        <h2 style="margin:0 0 4px;font-size:16px;color:var(--color-correct);">📅 مراجعة اليوم الذكية (SRS)</h2>
+        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${srsDuePool().length > 0 ? `${srsDuePool().length} كلمة مستحقة للمراجعة اليوم بحسب فترات النسيان` : 'تمت مراجعة كل كلمات اليوم بنجاح 🎉'}</span>
       </div>
-      <button class="backbtn" style="white-space:nowrap;background:#2C6E49;color:#fff;border-color:#1B5E20;">ابدأ المراجعة</button>
+      <button class="backbtn" style="white-space:nowrap;background:var(--color-action);color:var(--color-on-action);border-color:var(--color-action);">ابدأ المراجعة</button>
     </div>
 
     <!-- Starred Words Bank Card -->
-    <div class="cat-card" id="starredBankCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid #B45309;cursor:pointer;${starredPool().length===0?'filter:none;':''}">
+    <div class="cat-card" id="starredBankCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-gold);cursor:pointer;${starredPool().length===0?'filter:none;':''}">
       <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;color:#78350F;">⭐ بنك الكلمات المميزة</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:#42403b;">${starredPool().length > 0 ? `${starredPool().length} كلمة مميزة بنجمة لحفظها ومراجعتها الخاصة` : 'لم تقم بتمييز أي كلمات بعد — اضغط ⭐ بجانب أي كلمة لحفظها هنا'}</span>
+        <h2 style="margin:0 0 4px;font-size:16px;color:var(--color-text);">⭐ بنك الكلمات المميزة</h2>
+        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${starredPool().length > 0 ? `${starredPool().length} كلمة مميزة بنجمة لحفظها ومراجعتها الخاصة` : 'لم تقم بتمييز أي كلمات بعد — اضغط ⭐ بجانب أي كلمة لحفظها هنا'}</span>
       </div>
       <button class="backbtn" style="white-space:nowrap;">عرض الكلمات</button>
     </div>
-    <div class="cat-card" id="globalReviewCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid #1E1E1E;cursor:pointer;${poolCount===0?'filter:grayscale(30%);':''}">
+    <div class="cat-card" id="globalReviewCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-text);cursor:pointer;${poolCount===0?'filter:grayscale(30%);':''}">
       <div style="text-align:right;">
         <h2 style="margin:0 0 4px;font-size:16px;">🔁 مراجعة شاملة لكل الكلمات</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:#42403b;">${poolCount > 0 ? `${poolCount} كلمة اتعلمتها من كل الأقسام مع بعض` : 'لسه فاضية — ابدأ تدرّب على أي قسم وهتتملى تلقائي'}</span>
+        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${poolCount > 0 ? `${poolCount} كلمة اتعلمتها من كل الأقسام مع بعض` : 'لسه فاضية — ابدأ تدرّب على أي قسم وهتتملى تلقائي'}</span>
       </div>
       <button class="backbtn" style="white-space:nowrap;">ابدأ المراجعة</button>
     </div>
-    <div class="cat-card" id="difficultBankCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;border:2px solid #C8342A;cursor:pointer;${diffCount===0?'filter:grayscale(30%);':''}">
+    <div class="cat-card" id="difficultBankCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;border:2px solid var(--color-wrong);cursor:pointer;${diffCount===0?'filter:grayscale(30%);':''}">
       <div style="text-align:right;">
         <h2 style="margin:0 0 4px;font-size:16px;">🎯 بنك الكلمات الصعبة</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:#42403b;">${diffCount > 0 ? `${diffCount} كلمة لسه بتغلط فيها — يستاهلوا تركيز أكتر` : 'مفيش كلمات صعبة دلوقتي 🎉'}</span>
+        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${diffCount > 0 ? `${diffCount} كلمة لسه بتغلط فيها — يستاهلوا تركيز أكتر` : 'مفيش كلمات صعبة دلوقتي 🎉'}</span>
       </div>
       <button class="backbtn" style="white-space:nowrap;">ذاكرها</button>
     </div>
@@ -9508,7 +9508,7 @@ function renderSyncBoxHtml() {
   return `
     <div class="sync-box" id="syncBox">
       <div style="font-weight:700;font-size:15px;margin-bottom:4px;">☁️ الحساب والمزامنة السحابية (اختياري)</div>
-      <div style="font-size:12.5px;color:#42403b;margin-bottom:10px;">مزامنة تقدمك تلقائياً وبأمان عبر أجهزتك المختلفة دون التأثير على عمل التطبيق بدون إنترنت:</div>
+      <div style="font-size:12.5px;color:var(--color-text-secondary);margin-bottom:10px;">مزامنة تقدمك تلقائياً وبأمان عبر أجهزتك المختلفة دون التأثير على عمل التطبيق بدون إنترنت:</div>
       ${contentHtml}
       <div class="sync-privacy-note">🔒 <b>ملاحظة الخصوصية:</b> التطبيق يحفظ فقط أرقام مؤشرات الكلمات المتقنة ونقاط الإتقان وسجل التكرار المتباعد المرتبط بمعرّف حسابك (UID). لا يتم إرسال أو تخزين أي كلمات سرية أو رسائل أو نصوص خاصة في السحابة إطلاقاً.</div>
     </div>
@@ -9565,14 +9565,14 @@ function renderStats(){
         <div class="stat-cat-name">
           <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};"></span>
           <span>${c.ar}</span>
-          <span class="de" lang="de" dir="ltr" style="font-size:12.5px;color:#42403b;">${c.de}</span>
+          <span class="de" lang="de" dir="ltr" style="font-size:12.5px;color:var(--color-text-secondary);">${c.de}</span>
         </div>
         <div class="stat-cat-sub">${catMastered} من ${c.words.length} كلمة متقنة</div>
       </div>
       <div class="stat-cat-bar-wrap">
         <span class="stat-cat-pct">${catPct}%</span>
         <div class="stat-cat-bar">
-          <div class="stat-cat-bar-fill" style="width:${catPct}%;background:${color};"></div>
+          <div class="stat-cat-bar-fill" style="width:${catPct}%;background:var(--color-text);"></div>
         </div>
       </div>
     </div>`;
@@ -9621,8 +9621,8 @@ function renderStats(){
     ${studiedToday 
       ? `<div class="stat-streak-msg">🔥 أحسنت! أكملت دراستك اليوم وحافظت على استمرارية سلسلتك.</div>`
       : streak > 0 
-        ? `<div class="stat-streak-msg" style="background:rgba(30,79,163,0.1);border-color:var(--blue);">⚡ تدرّب اليوم للحفاظ على سلسلتك المستمرة (${streak} ${streakUnit(streak)})!</div>`
-        : `<div class="stat-streak-msg" style="background:rgba(23,21,18,0.06);border-color:var(--line);">🚀 ابدأ تدريبك اليوم لتسجيل أول يوم في سلسلتك اليومية!</div>`
+        ? `<div class="stat-streak-msg" style="background:var(--color-gold-tint);border-color:var(--color-gold);">⚡ تدرّب اليوم للحفاظ على سلسلتك المستمرة (${streak} ${streakUnit(streak)})!</div>`
+        : `<div class="stat-streak-msg" style="background:var(--color-subtle);border-color:var(--color-hairline);">🚀 ابدأ تدريبك اليوم لتسجيل أول يوم في سلسلتك اليومية!</div>`
     }
 
     <div class="stats-hero-grid">
@@ -9631,7 +9631,7 @@ function renderStats(){
           <span class="stat-card-icon">🔥</span>
           <span class="stat-card-tag">${streak > 0 ? 'نشطة' : 'غير نشطة'}</span>
         </div>
-        <div class="stat-val" style="color:var(--red);">${streak} <span style="font-size:16px;color:var(--ink);">${streakUnit(streak)}</span></div>
+        <div class="stat-val" style="color:var(--color-text);">${streak} <span style="font-size:16px;color:var(--color-text);">${streakUnit(streak)}</span></div>
         <div class="stat-lbl">السلسلة اليومية الحالية</div>
         <div class="stat-sub">أطول سلسلة سابقة: <b>${longest}</b> يوم</div>
       </div>
@@ -9641,7 +9641,7 @@ function renderStats(){
           <span class="stat-card-icon">🌟</span>
           <span class="stat-card-tag">${masteredPct}% إتقان</span>
         </div>
-        <div class="stat-val" style="color:var(--green);">${masteredCount} <span style="font-size:16px;color:#42403b;">/ ${totalWords}</span></div>
+        <div class="stat-val" style="color:var(--color-correct);">${masteredCount} <span style="font-size:16px;color:var(--color-text-secondary);">/ ${totalWords}</span></div>
         <div class="stat-lbl">الكلمات المتقنة كليًا</div>
         <div class="stat-sub">أتقنت في جميع الأوضاع المطلوبة</div>
       </div>
@@ -9651,7 +9651,7 @@ function renderStats(){
           <span class="stat-card-icon">🎯</span>
           <span class="stat-card-tag">${accuracy}% دقة</span>
         </div>
-        <div class="stat-val" style="color:var(--blue);">${accuracy}%</div>
+        <div class="stat-val" style="color:var(--color-text);">${accuracy}%</div>
         <div class="stat-lbl">نسبة الدقة الكلية</div>
         <div class="stat-sub">${totalCorrect} إجابة صحيحة من أصل ${totalAnswered} سؤال</div>
       </div>
@@ -9661,7 +9661,7 @@ function renderStats(){
           <span class="stat-card-icon">📖</span>
           <span class="stat-card-tag">${poolCount} كلمة</span>
         </div>
-        <div class="stat-val" style="color:var(--yellow);">${poolCount}</div>
+        <div class="stat-val" style="color:var(--color-text);">${poolCount}</div>
         <div class="stat-lbl">كلمات بدأتها</div>
         <div class="stat-sub">كلمات تمت الإجابة عليها بنجاح في أي وضع</div>
       </div>
@@ -9670,7 +9670,7 @@ function renderStats(){
     <!-- Daily Goal Selector -->
     <div class="goal-selector-box">
       <div style="font-weight:700;font-size:15px;margin-bottom:4px;">🎯 تحديد الهدف اليومي</div>
-      <div style="font-size:12.5px;color:#42403b;">اختر عدد الكلمات التي ترغب في إتقانها كل يوم:</div>
+      <div style="font-size:12.5px;color:var(--color-text-secondary);">اختر عدد الكلمات التي ترغب في إتقانها كل يوم:</div>
       <div class="goal-btns">
         ${[10, 20, 30, 50].map(g => `
           <button class="goal-sel-btn ${getDailyGoal()===g ? 'active' : ''}" data-action="set-daily-goal" data-goal="${g}">${g} كلمة</button>
@@ -9679,21 +9679,21 @@ function renderStats(){
     </div>
 
     ${showBackupBanner ? `
-      <div class="backup-reminder-banner" id="backupReminderBanner" style="background:#fff3cd;border:1px solid #ffeeba;color:#856404;padding:10px 14px;border-radius:8px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;">
+      <div class="backup-reminder-banner" id="backupReminderBanner" style="background:var(--color-gold-tint);border:1px solid var(--color-gold);color:var(--color-gold-text);padding:10px 14px;border-radius:8px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;">
         <span>⚠️ تذكير: لم تقم بتصدير نسخة احتياطية لتقدمك منذ أكثر من 14 يومًا. يُنصح بتحميل نسخة لحفظ تقدمك.</span>
-        <button type="button" id="dismissBackupReminderBtn" style="background:transparent;border:none;cursor:pointer;font-size:16px;color:#856404;padding:4px;" aria-label="تذكيري لاحقًا">✕</button>
+        <button type="button" id="dismissBackupReminderBtn" style="background:transparent;border:none;cursor:pointer;font-size:16px;color:var(--color-gold-text);padding:4px;" aria-label="تذكيري لاحقًا">✕</button>
       </div>
     ` : ''}
 
     <!-- Backup & Restore Box -->
     <div class="backup-box">
       <div style="font-weight:700;font-size:15px;margin-bottom:4px;">💾 النسخ الاحتياطي ونقل التقدّم</div>
-      <div style="font-size:12.5px;color:#42403b;">احفظ بيانات تقدمك وسلسلتك في ملف خارجي لنقله إلى جهاز آخر أو استعادته لاحقاً:</div>
+      <div style="font-size:12.5px;color:var(--color-text-secondary);">احفظ بيانات تقدمك وسلسلتك في ملف خارجي لنقله إلى جهاز آخر أو استعادته لاحقاً:</div>
       <div class="backup-actions">
         <button class="backup-btn" id="exportBtnStats">📥 تصدير نسخة احتياطية (JSON)</button>
         <button class="backup-btn" id="importBtnStats">📤 استعادة نسخة سابقة (JSON)</button>
       </div>
-      <div style="font-size:12px;color:#555;margin-top:10px;line-height:1.6;border-top:1px dashed var(--line);padding-top:8px;">
+      <div style="font-size:12px;color:var(--color-text-secondary);margin-top:10px;line-height:1.6;border-top:1px dashed var(--color-hairline);padding-top:8px;">
         <div>🔒 حماية التخزين الدائم: ${isStoragePersisted ? 'ممنوحة من المتصفح ✅' : 'غير مضمونة (طلب اختياري للمتصفح، وخاصة في Safari إن لم يكن التطبيق مثبتًا)'}</div>
         <div>📅 آخر تصدير للنسخة الاحتياطية: ${lastBackupDisplay}</div>
       </div>
@@ -9705,14 +9705,14 @@ function renderStats(){
     <!-- Voice Picker Box -->
     <div class="voice-box">
       <div style="font-weight:700;font-size:15px;margin-bottom:4px;">🔊 إعدادات الصوت (نطق المفردات)</div>
-      <div style="font-size:12.5px;color:#42403b;margin-bottom:8px;">تفضيل الصوت الألماني الرجالي تلقائياً مع إمكانية اختيار الصوت المناسب لجهازك:</div>
+      <div style="font-size:12.5px;color:var(--color-text-secondary);margin-bottom:8px;">تفضيل الصوت الألماني الرجالي تلقائياً مع إمكانية اختيار الصوت المناسب لجهازك:</div>
       <div class="voice-controls">
         <select class="voice-select" id="voiceSelect" aria-label="اختيار الصوت الألماني" data-action="change-voice">
           ${voiceOptionsHtml}
         </select>
         <button class="voice-test-btn" id="voiceTestBtn" data-action="test-voice" type="button" aria-label="تجربة الصوت">🔊 تجربة الصوت</button>
       </div>
-      <div id="voiceStatusMsg" style="font-size:12px;color:#42403b;margin-top:8px;">${voiceStatusText}</div>
+      <div id="voiceStatusMsg" style="font-size:12px;color:var(--color-text-secondary);margin-top:8px;">${voiceStatusText}</div>
     </div>
 
     <h3 class="stats-section-title">📂 تفاصيل الإتقان حسب الأقسام (${CATEGORIES.length} قسمًا)</h3>
@@ -9919,7 +9919,7 @@ function renderWordList(){
       ? `<div class="wl-divider">✨ باقي الكلمات إضافية (extra) — كمّلها براحتك بعد ما تتقن الأساسي</div>` : '';
     const isTarget = view.highlightIdx === i;
     const gTag = cat.hasArticles && w.a ? genderTag(w.a) : '';
-    const plLine = w.pl ? `<span style="font-size:12.5px;color:var(--gender-pl);font-weight:700;">الجمع: ${escapeHtml(w.pl)}</span>` : '';
+    const plLine = w.pl ? `<span style="font-size:12.5px;color:var(--color-text);font-weight:700;">الجمع: ${escapeHtml(w.pl)}</span>` : '';
     const starred = isStarred(cat.id, i);
     return `
     ${divider}
@@ -10166,7 +10166,7 @@ function renderExercise(){
   const dotsIdx = unlockedIndices(cat.id, mode).filter(i => getWordCount(cat.id,mode,i) < th);
   const dotsHtml = (dotsIdx.length? dotsIdx : unlockedIndices(cat.id,mode)).slice(0,5).map(i=>{
     const pct = Math.min(100, Math.round((getWordCount(cat.id,mode,i)/th)*100));
-    return `<div class="dot"><i style="width:${pct}%;background:${PALETTE[1]}"></i></div>`;
+    return `<div class="dot"><i style="width:${pct}%;background:var(--color-text)"></i></div>`;
   }).join('');
 
   if(pick === null){
@@ -10308,7 +10308,7 @@ function renderGlobalReviewModes(){
   const pool = learnedPool();
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">${pool.length} كلمة اتعلمتها من كل الأقسام مع بعض — بتتحدّث أول ما تتعلّم كلمة جديدة</span></div>
+    <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">${pool.length} كلمة اتعلمتها من كل الأقسام مع بعض — بتتحدّث أول ما تتعلّم كلمة جديدة</span></div>
     <div class="modes">
       <div class="mode-btn" data-gmode="mcq">
         <div><div class="mt">اختيار من متعدد</div><div class="ms">MCQ · اختار الكلمة الألمانية الصحيحة</div></div>
@@ -10357,7 +10357,7 @@ function renderGlobalReviewStep(actualMode){
     const pct = Math.round((exState.correct / total) * 100);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
-      <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
+      <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
       <div class="done-card">
         <h2>${exState.correct} / ${total} إجابة صحيحة (${pct}%)</h2>
         <p>${exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي في قسمها عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة 🎉'}</p>
@@ -10379,7 +10379,7 @@ function renderGlobalReviewStep(actualMode){
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">وضع ${modeLabel(actualMode)} · كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
+    <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">وضع ${modeLabel(actualMode)} · كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -10393,7 +10393,7 @@ function renderDifficultModes(){
   const writtenN = difficultPool('written').length;
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">الكلمات اللي لسه مش متقنها، مرتبة الأصعب الأول — بتتحدّث أول ما تجاوب غلط أو صح</span></div>
+    <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">الكلمات اللي لسه مش متقنها، مرتبة الأصعب الأول — بتتحدّث أول ما تجاوب غلط أو صح</span></div>
     <div class="modes">
       <div class="mode-btn" data-dmode="mcq">
         <div><div class="mt">اختيار من متعدد</div><div class="ms">MCQ · ${mcqN} كلمة محتاجة مراجعة</div></div>
@@ -10441,7 +10441,7 @@ function renderDifficultStep(actualMode){
     const pct = Math.round((exState.correct / total) * 100);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
-      <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
+      <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
       <div class="done-card">
         <h2>${exState.correct} / ${total} إجابة صحيحة (${pct}%)</h2>
         <p>${exState.wrongCount ? `${exState.wrongCount} كلمة لسه محتاجة شغل أكتر — هتفضل في البنك لحد ما تتقنها.` : 'جامد! ذاكرت كل الكلمات الصعبة صح 🎉'}</p>
@@ -10463,7 +10463,7 @@ function renderDifficultStep(actualMode){
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">وضع ${modeLabel(actualMode)} · كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
+    <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">وضع ${modeLabel(actualMode)} · كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -10487,7 +10487,7 @@ function renderReviewScreen(opts){
     const pct = Math.round((exState.correct / exState.totalQ) * 100);
     app.innerHTML = `
       ${headerHtml(true, opts.backLabel)}
-      <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">نتيجة المراجعة</span></div>
+      <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة المراجعة</span></div>
       <div class="done-card">
         <h2>${exState.correct} / ${exState.totalQ} إجابة صحيحة (${pct}%)</h2>
         <p>${exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة في المراجعة 🎉'}</p>
@@ -10508,7 +10508,7 @@ function renderReviewScreen(opts){
 
   app.innerHTML = `
     ${headerHtml(true, opts.backLabel)}
-    <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">${opts.headerSub} · كلمة ${exState.pos+1} / ${queue.length}${stageLabel}</span></div>
+    <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">${opts.headerSub} · كلمة ${exState.pos+1} / ${queue.length}${stageLabel}</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen: opts.backScreen}));
@@ -10531,7 +10531,7 @@ function renderReviewScreen(opts){
     const options = shuffle([correctText, ...distractors]);
     const willBeLastStep = !cat.hasArticles && isLast;
     const srcTag = item.sources && item.sources.length
-      ? `<div style="font-size:12px;color:#42403b;margin-top:6px;">📍 اتعلمتها في: ${item.sources.map(modeLabel).join(' + ')}</div>` : '';
+      ? `<div style="font-size:12px;color:var(--color-text-secondary);margin-top:6px;">📍 اتعلمتها في: ${item.sources.map(modeLabel).join(' + ')}</div>` : '';
     zone.innerHTML = `
       <div class="qcard">
         <div class="qlabel">ما هي الكلمة الألمانية الصحيحة؟</div>
@@ -10672,7 +10672,7 @@ function renderFlashcards(){
         <div class="fc-face fc-front">
           <div style="margin-bottom:12px;">${gTag}</div>
           <div class="de" lang="de" dir="ltr" style="font-size:32px;font-weight:700;margin-bottom:10px;">${escapeHtml(fullDe)}</div>
-          ${w.pl ? `<div style="font-size:14px;color:var(--gender-pl);font-weight:700;margin-bottom:10px;">الجمع: ${escapeHtml(w.pl)}</div>` : ''}
+          ${w.pl ? `<div style="font-size:14px;color:var(--color-text);font-weight:700;margin-bottom:10px;">الجمع: ${escapeHtml(w.pl)}</div>` : ''}
           <div style="display:flex;gap:10px;align-items:center;">
             ${miniSpeak(fullDe)}
             <button class="star-btn ${isSt ? 'starred' : ''}" data-action="toggle-star-flashcard" data-cat="${escapeAttr(cat.id)}" data-idx="${item.idx}" title="${isSt ? 'إزالة من المفضلة' : 'حفظ الكلمة في المفضلة'}" aria-pressed="${isSt ? 'true' : 'false'}" aria-label="${isSt ? 'إزالة من المفضلة' : 'حفظ الكلمة في المفضلة'}">${starGlyph()}</button>
@@ -10682,10 +10682,10 @@ function renderFlashcards(){
         <!-- Back -->
         <div class="fc-face fc-back ${cat.id === 'verben' ? 'fc-back-verb' : ''}">
           ${cat.id === 'verben' && typeof renderVerbPanel === 'function' ? `
-            <div style="font-size:24px;font-weight:700;color:var(--ink);margin-bottom:6px;">${escapeHtml(w.ar)}</div>
+            <div style="font-size:24px;font-weight:700;color:var(--color-text);margin-bottom:6px;">${escapeHtml(w.ar)}</div>
             ${renderVerbPanel(w.id)}
           ` : `
-            <div style="font-size:26px;font-weight:700;color:var(--ink);margin-bottom:8px;">${escapeHtml(w.ar)}</div>
+            <div style="font-size:26px;font-weight:700;color:var(--color-text);margin-bottom:8px;">${escapeHtml(w.ar)}</div>
             ${w.note ? `<div class="fbnote" style="margin-bottom:8px;">💡 ${escapeHtml(w.note)}</div>` : ''}
             ${w.s ? `
               <div class="fb-sentence" style="max-width:380px;">
@@ -10733,7 +10733,7 @@ function renderStarredList(){
     const cat = item.cat;
     const text = cat.hasArticles && w.a ? `${w.a} ${w.n}` : w.n;
     const gTag = cat.hasArticles && w.a ? genderTag(w.a) : '';
-    const plHtml = w.pl ? `<span style="font-size:12.5px;color:var(--gender-pl);font-weight:700;">الجمع: ${escapeHtml(w.pl)}</span>` : '';
+    const plHtml = w.pl ? `<span style="font-size:12.5px;color:var(--color-text);font-weight:700;">الجمع: ${escapeHtml(w.pl)}</span>` : '';
     return `
     <div class="wl-row" data-cat="${escapeAttr(item.catId)}" data-idx="${item.idx}">
       <button class="wl-speak" data-text="${escapeAttr(text)}">
@@ -10773,7 +10773,7 @@ function renderStarredList(){
     </div>
     ${pool.length > 0 ? `
       <div style="display:flex;justify-content:center;gap:10px;margin-bottom:18px;">
-        <button class="backbtn" id="startStarReviewBtn" style="background:var(--yellow);color:var(--ink);border-color:var(--ink);">
+        <button class="backbtn" id="startStarReviewBtn" style="background:var(--color-action);color:var(--color-on-action);border-color:var(--color-action);">
           🎯 اختبار الكلمات المميزة
         </button>
       </div>` : ''}
@@ -10840,7 +10840,7 @@ function renderSrsReviewStep(){
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>📅 مراجعة اليوم الذكية (SRS)</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">كلمة ${exState.pos+1} / ${queue.length} · الصندوق ${item.box || 1} · من قسم «${realCat.ar}»</span></div>
+    <div class="cat-title"><h2>📅 مراجعة اليوم الذكية (SRS)</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">كلمة ${exState.pos+1} / ${queue.length} · الصندوق ${item.box || 1} · من قسم «${realCat.ar}»</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -10892,7 +10892,7 @@ function renderStarredReviewStep(){
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للمميزة')}
-    <div class="cat-title"><h2>⭐ تدريب الكلمات المميزة</h2><span style="display:block;font-size:14px;color:#42403b;margin-top:4px;">كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
+    <div class="cat-title"><h2>⭐ تدريب الكلمات المميزة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'starredList'}));
@@ -10913,7 +10913,7 @@ function renderQuestion(cat, mode, idx, w){
       <div class="qcard">
         <div class="qlabel">استمع للصوت واختر المعنى العربي الصحيح</div>
         <button class="listen-hero-btn" id="listenPlayBtn" title="استمع مجددًا">${MINI_SPEAK_SVG}</button>
-        <div style="font-size:13px;color:#42403b;">اضغط على الزر أو حرف [R] للاستماع مرة أخرى</div>
+        <div style="font-size:13px;color:var(--color-text-secondary);">اضغط على الزر أو حرف [R] للاستماع مرة أخرى</div>
       </div>
       <div class="options">
         ${options.map((o,i)=>`<div class="opt" data-val="${escapeAttr(o)}"><span>${escapeHtml(o)}</span> <span class="kbd-key">${i+1}</span></div>`).join('')}

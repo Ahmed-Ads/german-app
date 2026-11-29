@@ -160,11 +160,7 @@ for (const [group, m] of off) {
 }
 if (off.size === 0) console.log('  none');
 
-/* ---------- 4. WCAG contrast ---------- */
-const dark = new Map();
-for (const b of blocks) {
-  if (b.prelude === ':root' && b !== rootBlock) for (const d of b.decls) if (d.prop.startsWith('--')) dark.set(d.prop, d.value);
-}
+/* ---------- 4. WCAG contrast (light palette) ---------- */
 
 function parseColour(v) {
   v = (v || '').trim();
@@ -194,54 +190,50 @@ const ratio = (a, b) => {
 };
 
 const PAIRS = [
-  ['--ink', '--paper', 'normal', 'body text on page'],
-  ['--ink', '--card', 'normal', 'body text on card'],
-  ['--text-muted', '--paper', 'normal', 'muted text on page'],
-  ['--text-muted', '--card', 'normal', 'muted text on card'],
-  ['--text-secondary', '--card', 'normal', 'secondary text'],
-  ['--text-tertiary', '--card', 'normal', 'tertiary text'],
-  ['--text-chip', '--card', 'normal', 'chip text'],
-  ['--text-faint', '--card', 'normal', 'faint text'],
-  ['--text-hint', '--card', 'normal', 'hint text'],
-  ['--text-skip', '--paper', 'normal', 'skip-button text'],
-  ['--text-on-accent', '--blue', 'normal', 'white on primary blue'],
-  ['--text-on-accent', '--red', 'normal', 'white on red'],
-  ['--text-on-accent', '--green', 'normal', 'white on green'],
-  ['--blue', '--paper', 'normal', 'link/primary on page'],
-  ['--red', '--paper', 'normal', 'error red on page'],
-  ['--status-offline-text', '--paper', 'normal', 'offline notice'],
-  ['--gender-der', '--card', 'normal', 'der tag'],
-  ['--gender-die', '--card', 'normal', 'die tag'],
-  ['--gender-das', '--card', 'normal', 'das tag'],
-  ['--gender-pl', '--card', 'normal', 'plural tag'],
-  ['--star-accent', '--card', 'ui', 'star icon'],
-  ['--line', '--card', 'ui', 'divider/border']
+  ['--color-text', '--color-bg', 'normal', 'body text on page'],
+  ['--color-text', '--color-surface', 'normal', 'body text on card'],
+  ['--color-text-secondary', '--color-bg', 'normal', 'secondary text on page'],
+  ['--color-text-secondary', '--color-surface', 'normal', 'secondary text on card'],
+  ['--color-text-secondary', '--color-subtle', 'normal', 'secondary text on selected row'],
+  ['--color-text-tertiary', '--color-bg', 'normal', 'tertiary text on page'],
+  ['--color-text-tertiary', '--color-surface', 'normal', 'tertiary text on card'],
+  ['--color-text-tertiary', '--color-subtle', 'normal', 'tertiary text on selected row'],
+  ['--color-text-tertiary', '--color-gold-tint', 'normal', 'tertiary text on gold tint'],
+  ['--color-on-action', '--color-action', 'normal', 'white on primary navy'],
+  ['--color-on-action', '--color-action-pressed', 'normal', 'white on pressed navy'],
+  ['--color-text', '--color-gold', 'normal', 'ink on streak chip gold'],
+  ['--color-gold-text', '--color-gold-tint', 'normal', 'gold text on gold tint'],
+  ['--color-gold-text', '--color-surface', 'normal', 'gold text on card'],
+  ['--color-der', '--color-der-tint', 'normal', 'der chip'],
+  ['--color-der', '--color-surface', 'normal', 'der text on card'],
+  ['--color-die', '--color-die-tint', 'normal', 'die chip'],
+  ['--color-die', '--color-surface', 'normal', 'die text on card'],
+  ['--color-das', '--color-das-tint', 'normal', 'das chip'],
+  ['--color-das', '--color-surface', 'normal', 'das text on card'],
+  ['--color-correct', '--color-correct-surface', 'normal', 'correct text on correct surface'],
+  ['--color-correct', '--color-surface', 'normal', 'correct text on card'],
+  ['--color-wrong', '--color-wrong-surface', 'normal', 'wrong text on wrong surface'],
+  ['--color-wrong', '--color-surface', 'normal', 'wrong text on card'],
+  ['--color-border-strong', '--color-surface', 'ui', 'control border on card'],
+  ['--color-border-strong', '--color-bg', 'ui', 'control border on page'],
+  ['--color-gold', '--color-surface', 'ui', 'star icon (decorative, shape also differs)']
 ];
 
-function resolve(name, scheme) {
-  let v = tokens.get(name);
-  if (scheme === 'dark' && dark.has(name)) v = dark.get(name);
-  return v;
+console.log('\n=== WCAG contrast (light palette, report only)');
+let fails = 0;
+for (const [fgName, bgName, kind, label] of PAIRS) {
+  const fgRaw = parseColour(tokens.get(fgName));
+  const bgRaw = parseColour(tokens.get(bgName));
+  if (!fgRaw || !bgRaw) { console.log(`  ?? ${label}: unparsed colour`); continue; }
+  /* rgba backgrounds are composited over the page background; rgba foregrounds over the background. */
+  const page = parseColour(tokens.get('--color-bg')) || { r: 255, g: 255, b: 255, a: 1 };
+  const bg = bgRaw.a < 1 ? over(bgRaw, page) : bgRaw;
+  const fg = fgRaw.a < 1 ? over(fgRaw, bg) : fgRaw;
+  const r = ratio(fg, bg);
+  const need = kind === 'normal' ? 4.5 : 3;
+  const ok = r >= need;
+  if (!ok) fails++;
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${r.toFixed(2).padStart(5)}:1  (need ${need}:1)  ${label}`);
 }
-
-console.log('\n=== WCAG contrast (report only)');
-let fails = { light: 0, dark: 0 };
-for (const scheme of ['light', 'dark']) {
-  console.log(`  -- ${scheme} --`);
-  for (const [fgName, bgName, kind, label] of PAIRS) {
-    const fgRaw = parseColour(resolve(fgName, scheme));
-    const bgRaw = parseColour(resolve(bgName, scheme));
-    if (!fgRaw || !bgRaw) { console.log(`  ?? ${label}: unparsed colour`); continue; }
-    /* rgba backgrounds are composited over the page paper; rgba foregrounds over the background. */
-    const page = parseColour(resolve('--paper', scheme)) || { r: 255, g: 255, b: 255, a: 1 };
-    const bg = bgRaw.a < 1 ? over(bgRaw, page) : bgRaw;
-    const fg = fgRaw.a < 1 ? over(fgRaw, bg) : fgRaw;
-    const r = ratio(fg, bg);
-    const need = kind === 'normal' ? 4.5 : 3;
-    const ok = r >= need;
-    if (!ok) fails[scheme]++;
-    console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${r.toFixed(2).padStart(5)}:1  (need ${need}:1)  ${label}`);
-  }
-}
-console.log(`\nSummary: light ${fails.light} below threshold, dark ${fails.dark} below threshold.`);
+console.log(`\nSummary: ${fails} pair(s) below threshold out of ${PAIRS.length}.`);
 console.log('This report never fails the build.');

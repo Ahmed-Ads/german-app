@@ -3,16 +3,20 @@ import path from 'path';
 import { describe, it, expect } from 'vitest';
 
 /*
- * Phase A3 design-system guard.
+ * Design-system guard.
  *
+ * Phase A3 wrote rules (a)-(d); Phase B1 (light palette) extended them.
  * These assertions describe the rules the token layer must keep:
  *  (a) no var(--x) in styles.css may point at a token that is not defined;
  *  (b) no token may be defined and then never used;
- *  (c) no raw colour may live outside the :root token blocks;
- *  (d) the stylesheet must stay syntactically sane (balanced braces, no empty rules).
+ *  (c) no raw colour may live outside the single :root token block;
+ *  (d) the stylesheet must stay syntactically sane (balanced braces, no empty rules);
+ *  (e) index.html may not hard-code theme colours in inline styles/template
+ *      strings, except for the documented allow-list below;
+ *  (f) the app is light-only: no prefers-color-scheme block, color-scheme pinned.
  *
  * They intentionally read the real files, so they also protect the
- * "palette swap by changing token values only" plan of the next phase.
+ * "palette swap by changing token values only" plan.
  */
 
 const ROOT = path.resolve(__dirname, '..');
@@ -88,7 +92,8 @@ for (const block of rootBlocks) {
 
 describe('Design tokens (styles.css)', () => {
   it('finds the token block', () => {
-    expect(rootBlocks.length).toBeGreaterThanOrEqual(2); // light + dark override
+    /* Phase B1 made the app light-only, so there is exactly one :root block. */
+    expect(rootBlocks.length).toBe(1);
     expect(tokens.size).toBeGreaterThan(50);
   });
 
@@ -124,5 +129,29 @@ describe('Design tokens (styles.css)', () => {
 
     const empty = blocks.filter(b => !b.isAt && b.decls.length === 0).map(b => b.prelude);
     expect(empty).toEqual([]);
+  });
+
+  it('(e) index.html has no hard-coded theme colours outside the allow-list', () => {
+    /*
+     * Everything in index.html must use var(--token). The only literal that is
+     * allowed is the browser-chrome theme colour, which cannot be a CSS
+     * variable because the browser reads it from the HTML attribute.
+     */
+    const ALLOW = [
+      { re: /<meta name="theme-color" content="#10242F">/, why: 'browser chrome colour must be a literal' }
+    ];
+    const offenders = [];
+    html.split('\n').forEach((line, i) => {
+      const literals = line.match(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g);
+      if (!literals) return;
+      if (ALLOW.some(a => a.re.test(line))) return;
+      offenders.push(`line ${i + 1}: ${literals.join(' ')}`);
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it('(f) is light-only: no dark-mode block, color-scheme pinned to light', () => {
+    expect(masked).not.toMatch(/prefers-color-scheme\s*:\s*dark/);
+    expect(masked).toMatch(/:root\s*\{[\s\S]*?color-scheme\s*:\s*light\s*;/);
   });
 });

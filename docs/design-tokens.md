@@ -4,13 +4,18 @@ Every colour, font, radius, shadow, spacing step, type step, line height,
 stacking layer and motion value lives in one `:root` block at the top of
 `styles.css`. Changing a token changes every use of it.
 
-- **114 tokens**, one definition each.
-- Values are the current production values. The planned navy/gold palette will be
-  applied later by changing **values only**, not names.
-- Five tokens are overridden in the dark block: `--text-hint`, `--text-skip`,
-  `--border-skip-hover`, `--star-outline`, `--star-accent`. The surface tokens
-  keep their light values in dark mode (documented in `styles.css`; that is the
-  current, verified behaviour).
+- **99 tokens**, one definition each.
+- Phase B1 applied the approved light palette: the app is light-only
+  (`color-scheme: light`, no `prefers-color-scheme` block), so a device in
+  dark mode sees the same light design.
+- Colour tokens are named by role, not by hue: `--color-bg`,
+  `--color-surface`, `--color-text`, `--color-action` (navy), `--color-gold`
+  (decorative only), `--color-der/-die/-das` (article text + chip tint),
+  `--color-correct`/`--color-wrong` (status). A later palette change edits
+  **values only**, never names.
+- Every text/surface pair in `tools/design_audit.js` reaches WCAG AA 4.5:1;
+  control borders reach 3:1. The one reported exception is the filled star
+  glyph (`--color-gold` on white, 2.19:1) whose state is also shown by shape.
 - "Uses" counts `var(--token)` references in `styles.css`, `index.html` and
   `sync/*.js`.
 
@@ -19,67 +24,52 @@ Regenerate this table with the token list in `styles.css`; check it with
 
 | Token | Group | Current value | Uses |
 |---|---|---|---|
-| `--paper` | Surfaces | `#F7F4EC` | 13 |
-| `--card` | Surfaces | `#FFFFFF` | 26 |
-| `--surface-flashcard-back` | Surfaces | `#FAF7F0` | 1 |
-| `--surface-sync-btn` | Surfaces | `#2a2722` | 1 |
-| `--surface-sync-btn-hover` | Surfaces | `#38342e` | 1 |
-| `--ink` | Text | `#171512` | 63 |
-| `--text-muted` | Text | `#42403b` | 29 |
-| `--text-muted-strong` | Text | `#5a5954` | 1 |
-| `--text-secondary` | Text | `#555` | 5 |
-| `--text-tertiary` | Text | `#666` | 2 |
-| `--text-chip` | Text | `#4a4944` | 1 |
-| `--text-faint` | Text | `#7a7974` | 2 |
-| `--text-faint-2` | Text | `#b3b1a8` | 1 |
-| `--text-hint` | Text | `#42403b` | 2 |
-| `--text-skip` | Text | `#6b6966` | 2 |
-| `--text-sync-meta` | Text | `#ccc` | 1 |
-| `--text-on-accent` | Text | `#fff` | 11 |
-| `--icon-muted` | Text | `#8a8983` | 1 |
-| `--goal-number` | Text | `#b45309` | 1 |
-| `--blue` | Brand & status accents | `#1E4FA3` | 23 |
-| `--blue-hover` | Brand & status accents | `#163d80` | 1 |
-| `--blue-hover-strong` | Brand & status accents | `#173d7f` | 1 |
-| `--red` | Brand & status accents | `#C8342A` | 13 |
-| `--yellow` | Brand & status accents | `#EBB111` | 9 |
-| `--green` | Brand & status accents | `#2C6E49` | 10 |
-| `--status-offline-text` | Brand & status accents | `#8a6800` | 1 |
-| `--line` | Lines & borders | `rgba(23,21,18,0.14)` | 39 |
-| `--border-kbd` | Lines & borders | `rgba(23,21,18,0.14)` | 1 |
-| `--border-blue-soft` | Lines & borders | `rgba(30,79,163,0.3)` | 1 |
-| `--border-red-soft` | Lines & borders | `rgba(200,52,42,0.3)` | 2 |
-| `--border-green-soft` | Lines & borders | `rgba(44,110,73,0.3)` | 1 |
-| `--border-yellow-soft` | Lines & borders | `rgba(235,177,17,0.4)` | 1 |
-| `--border-yellow-badge` | Lines & borders | `rgba(235,177,17,0.35)` | 1 |
-| `--border-red-error` | Lines & borders | `rgba(200,52,42,0.2)` | 1 |
-| `--border-skip-hover` | Lines & borders | `#9e9b94` | 2 |
-| `--overlay-ink-02` | Neutral overlays | `rgba(23,21,18,0.02)` | 1 |
-| `--overlay-ink-04` | Neutral overlays | `rgba(23,21,18,0.04)` | 2 |
-| `--overlay-ink-05` | Neutral overlays | `rgba(23,21,18,0.05)` | 1 |
-| `--overlay-ink-06` | Neutral overlays | `rgba(23,21,18,0.06)` | 3 |
-| `--overlay-ink-08` | Neutral overlays | `rgba(23,21,18,0.08)` | 3 |
-| `--overlay-black-04` | Neutral overlays | `rgba(0,0,0,0.04)` | 1 |
-| `--overlay-black-06` | Neutral overlays | `rgba(0,0,0,0.06)` | 2 |
-| `--overlay-white-08` | Neutral overlays | `rgba(255,255,255,0.08)` | 2 |
-| `--overlay-blue-05` | Brand-tinted overlays | `rgba(30,79,163,0.05)` | 1 |
-| `--overlay-blue-10` | Brand-tinted overlays | `rgba(30,79,163,0.1)` | 1 |
-| `--overlay-blue-12` | Brand-tinted overlays | `rgba(30,79,163,0.12)` | 2 |
-| `--overlay-green-08` | Brand-tinted overlays | `rgba(44,110,73,0.08)` | 1 |
-| `--overlay-green-12` | Brand-tinted overlays | `rgba(44,110,73,0.12)` | 2 |
-| `--overlay-red-08` | Brand-tinted overlays | `rgba(200,52,42,0.08)` | 2 |
-| `--overlay-red-12` | Brand-tinted overlays | `rgba(200,52,42,0.12)` | 2 |
-| `--overlay-yellow-12` | Brand-tinted overlays | `rgba(235,177,17,0.12)` | 2 |
-| `--overlay-yellow-15` | Brand-tinted overlays | `rgba(235,177,17,0.15)` | 1 |
-| `--overlay-yellow-18` | Brand-tinted overlays | `rgba(235,177,17,0.18)` | 2 |
-| `--overlay-yellow-22` | Brand-tinted overlays | `rgba(235,177,17,0.22)` | 1 |
-| `--overlay-yellow-45` | Brand-tinted overlays | `rgba(235,177,17,0.45)` | 1 |
-| `--gender-der` | Gender colour-coding | `#1E4FA3` | 1 |
-| `--gender-die` | Gender colour-coding | `#C8342A` | 1 |
-| `--gender-das` | Gender colour-coding | `#2C6E49` | 1 |
-| `--gender-pl` | Gender colour-coding | `#B45309` | 4 |
-| `--star-outline` | Stars | `#706d67` | 2 |
-| `--star-accent` | Stars | `#b47800` | 4 |
+| `--color-bg` | Surfaces | `#F5F6F8` | 4 |
+| `--color-surface` | Surfaces | `#FFFFFF` | 25 |
+| `--color-subtle` | Surfaces | `#ECEEF2` | 3 |
+| `--color-hairline` | Surfaces | `#D5D9E0` | 26 |
+| `--color-border-strong` | Surfaces | `#7A8494` | 23 |
+| `--color-track` | Surfaces | `#E0E3E9` | 3 |
+| `--color-text` | Text | `#14181F` | 48 |
+| `--color-text-secondary` | Text | `#4B5360` | 63 |
+| `--color-text-tertiary` | Text | `#5F6775` | 8 |
+| `--color-on-action` | Text | `#FFFFFF` | 17 |
+| `--color-action` | Action (navy) and focus ring | `#10242F` | 32 |
+| `--color-action-pressed` | Action (navy) and focus ring | `#0A1820` | 2 |
+| `--color-focus` | Action (navy) and focus ring | `#10242F` | 7 |
+| `--brand` | Action (navy) and focus ring | `var(--color-action)` | 3 |
+| `--color-gold` | Gold | `#C8AC6B` | 13 |
+| `--color-gold-tint` | Gold | `#F6EFD9` | 6 |
+| `--color-gold-text` | Gold | `#6B4600` | 3 |
+| `--color-gold-border` | Gold | `rgba(200,172,107,0.55)` | 1 |
+| `--color-der` | Articles | `#1D55B8` | 3 |
+| `--color-der-tint` | Articles | `#E3ECFA` | 1 |
+| `--color-der-border` | Articles | `rgba(29,85,184,0.35)` | 1 |
+| `--color-die` | Articles | `#B8336A` | 3 |
+| `--color-die-tint` | Articles | `#FAE4EE` | 1 |
+| `--color-die-border` | Articles | `rgba(184,51,106,0.35)` | 1 |
+| `--color-das` | Articles | `#1B7263` | 4 |
+| `--color-das-tint` | Articles | `#DFF1EE` | 2 |
+| `--color-das-border` | Articles | `rgba(27,114,99,0.35)` | 1 |
+| `--color-correct` | Status | `#1B6B33` | 10 |
+| `--color-correct-surface` | Status | `#E4F4E8` | 2 |
+| `--color-wrong` | Status | `#A32A20` | 11 |
+| `--color-wrong-surface` | Status | `#FBE5E3` | 3 |
+| `--color-wrong-border` | Status | `rgba(163,42,32,0.30)` | 2 |
+| `--overlay-ink-02` | Neutral overlays (ink #14181F) | `rgba(20,24,31,0.02)` | 1 |
+| `--overlay-ink-04` | Neutral overlays (ink #14181F) | `rgba(20,24,31,0.04)` | 2 |
+| `--overlay-ink-05` | Neutral overlays (ink #14181F) | `rgba(20,24,31,0.05)` | 1 |
+| `--overlay-ink-06` | Neutral overlays (ink #14181F) | `rgba(20,24,31,0.06)` | 3 |
+| `--overlay-ink-08` | Neutral overlays (ink #14181F) | `rgba(20,24,31,0.08)` | 3 |
+| `--overlay-black-04` | Neutral overlays (ink #14181F) | `rgba(0,0,0,0.04)` | 1 |
+| `--overlay-black-06` | Neutral overlays (ink #14181F) | `rgba(0,0,0,0.06)` | 2 |
+| `--overlay-action-05` | Role-tinted overlays | `rgba(16,36,47,0.05)` | 1 |
+| `--overlay-action-10` | Role-tinted overlays | `rgba(16,36,47,0.10)` | 2 |
+| `--overlay-correct-12` | Role-tinted overlays | `rgba(27,107,51,0.12)` | 1 |
+| `--overlay-wrong-08` | Role-tinted overlays | `rgba(163,42,32,0.08)` | 3 |
+| `--overlay-gold-15` | Role-tinted overlays | `rgba(200,172,107,0.15)` | 1 |
+| `--overlay-gold-22` | Role-tinted overlays | `rgba(200,172,107,0.22)` | 1 |
+| `--overlay-gold-45` | Role-tinted overlays | `rgba(200,172,107,0.45)` | 1 |
 | `--font-ui` | Typography | `'Cairo', sans-serif` | 13 |
 | `--font-latin` | Typography | `'Space Grotesk', sans-serif` | 14 |
 | `--radius-circle` | Radii | `50%` | 9 |
@@ -93,14 +83,14 @@ Regenerate this table with the token list in `styles.css`; check it with
 | `--radius-bar` | Radii | `3px` | 6 |
 | `--radius-dot` | Radii | `2px` | 1 |
 | `--shadow-toast` | Shadows | `0 6px 20px rgba(0,0,0,0.25)` | 2 |
-| `--shadow-streak-hover` | Shadows | `0 2px 8px rgba(200,52,42,0.15)` | 1 |
-| `--shadow-search` | Shadows | `0 3px 0 var(--ink)` | 1 |
-| `--shadow-search-focus` | Shadows | `0 3px 0 var(--blue)` | 1 |
+| `--shadow-streak-hover` | Shadows | `0 2px 8px rgba(200,172,107,0.35)` | 1 |
+| `--shadow-search` | Shadows | `0 3px 0 var(--color-text)` | 1 |
+| `--shadow-search-focus` | Shadows | `0 3px 0 var(--color-focus)` | 1 |
 | `--shadow-panel` | Shadows | `0 8px 24px rgba(0,0,0,0.08)` | 1 |
-| `--shadow-pulse` | Shadows | `0 0 12px rgba(235,177,17,0.5)` | 1 |
+| `--shadow-pulse` | Shadows | `0 0 12px rgba(200,172,107,0.5)` | 1 |
 | `--shadow-fb-box` | Shadows | `0 4px 14px rgba(0,0,0,0.04)` | 1 |
-| `--shadow-card-3d` | Shadows | `0 6px 0 var(--ink)` | 1 |
-| `--shadow-listen` | Shadows | `0 6px 18px rgba(30,79,163,0.35)` | 1 |
+| `--shadow-card-3d` | Shadows | `0 6px 0 var(--color-text)` | 1 |
+| `--shadow-listen` | Shadows | `0 6px 18px rgba(16,36,47,0.35)` | 1 |
 | `--shadow-sync-box` | Shadows | `0 2px 8px rgba(0,0,0,0.04)` | 1 |
 | `--space-1` | Spacing scale | `2px` | 12 |
 | `--space-2` | Spacing scale | `4px` | 18 |

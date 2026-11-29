@@ -237,9 +237,10 @@ describe('TASK 1 — Star Button: SVG markup and aria-pressed', () => {
     }
   });
 
-  it('dark mode CSS is present for star outline color', () => {
+  it('stylesheet is light-only: no dark-mode media block and color-scheme is light', () => {
     const css = stylesCss;
-    expect(css).toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)[\s\S]*?\.star-btn/);
+    expect(css).not.toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)/);
+    expect(css).toMatch(/color-scheme:\s*light/);
   });
 });
 
