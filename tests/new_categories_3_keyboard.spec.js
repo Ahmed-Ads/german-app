@@ -13,14 +13,14 @@ test.describe('New Categories Batch 7 Real Keyboard Interaction & Rules', () => 
     await page.waitForLoadState('domcontentloaded');
   });
 
-  test('1. Home screen shows 37 category cards without overflow at 360px viewport', async ({ page }) => {
+  test('1. Home screen shows 40 category cards without overflow at 360px viewport', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.waitForSelector('#app');
 
     const cardCount = await page.evaluate(() => {
       return document.querySelectorAll('.cat-card[data-cat]').length;
     });
-    expect(cardCount).toBe(37);
+    expect(cardCount).toBe(40);
 
     // Verify both new categories are present in the DOM
     const hasNatur = await page.evaluate(() => {

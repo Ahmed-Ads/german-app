@@ -195,6 +195,7 @@ const PAIRS = [
   ['--color-text-secondary', '--color-bg', 'normal', 'secondary text on page'],
   ['--color-text-secondary', '--color-surface', 'normal', 'secondary text on card'],
   ['--color-text-secondary', '--color-subtle', 'normal', 'secondary text on selected row'],
+  ['--color-text', '--color-subtle', 'normal', 'active nav label on selected nav pill'],
   ['--color-text-tertiary', '--color-bg', 'normal', 'tertiary text on page'],
   ['--color-text-tertiary', '--color-surface', 'normal', 'tertiary text on card'],
   ['--color-text-tertiary', '--color-subtle', 'normal', 'tertiary text on selected row'],

@@ -77,7 +77,7 @@ test.describe('PWA Offline & Service Worker Verification', () => {
       const urls = keys.map(r => r.url);
       const hasHtml = urls.some(u => u.includes('index.html') || u.endsWith('/'));
       const hasCss = urls.some(u => u.includes('fonts.css'));
-      const hasFonts = urls.some(u => u.includes('font_1.woff2'));
+      const hasFonts = urls.some(u => u.includes('plex-arabic-400.woff2'));
       return { cacheName: swCache, totalCached: urls.length, hasHtml, hasCss, hasFonts };
     });
 
@@ -140,12 +140,12 @@ test.describe('PWA Offline & Service Worker Verification', () => {
     console.log('Progress data found after offline reload:', !!progressData);
     expect(progressData).not.toBeNull();
 
-    // (e) Typography check: Cairo font is loaded and NO external Google fonts requested
+    // (e) Typography check: IBM Plex Sans Arabic is loaded and NO external Google fonts requested
     const cairoReady = await page.evaluate(async () => {
       await document.fonts.ready;
-      return document.fonts.check('16px Cairo');
+      return document.fonts.check('16px "IBM Plex Sans Arabic"');
     });
-    console.log('Cairo font status offline:', cairoReady);
+    console.log('IBM Plex Sans Arabic font status offline:', cairoReady);
     expect(cairoReady).toBe(true);
 
     const externalFontRequests = allRequests.filter(r =>

@@ -288,10 +288,13 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
 
       return {
         totalCached: cachedUrls.length,
+        cachedUrls,
         criticalResults,
         syncResults
       };
     }, { activeCacheName, criticalAssets, syncAssets });
+
+    console.log('[Phase 7] Cached URLs:', cacheAudit.cachedUrls);
 
     console.log(`[Phase 7] Auditing Cache Storage for ${activeCacheName} (Total cached entries: ${cacheAudit.totalCached}):`);
     console.log('  --- CRITICAL ASSETS (Must all be cached) ---');
@@ -311,17 +314,17 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
       const res = await fetch('fonts/fonts.css');
       return await res.text();
     });
-    expect(fontsCssText).toContain('./font_1.woff2');
-    expect(fontsCssText).not.toContain('./fonts/font_1.woff2');
+    expect(fontsCssText).toContain('./plex-arabic-400.woff2');
+    expect(fontsCssText).not.toContain('./fonts/plex-arabic-400.woff2');
     console.log('[Phase 8] Verified fonts.css served with corrected font URLs.');
 
-    // Phase 9: Assert /fonts/font_1.woff2 returns 200
+    // Phase 9: Assert /fonts/plex-arabic-400.woff2 returns 200
     const fontResponseStatus = await page.evaluate(async () => {
-      const res = await fetch('fonts/font_1.woff2');
+      const res = await fetch('fonts/plex-arabic-400.woff2');
       return res.status;
     });
     expect(fontResponseStatus).toBe(200);
-    console.log(`[Phase 9] Verified fonts/font_1.woff2 returned status ${fontResponseStatus}`);
+    console.log(`[Phase 9] Verified fonts/plex-arabic-400.woff2 returned status ${fontResponseStatus}`);
 
     console.log('🎉 REAL SERVICE WORKER UPGRADE VERIFICATION (old build (v3) -> current build) PASSED!');
     await context.close();

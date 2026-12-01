@@ -1,7 +1,7 @@
 /**
  * tests/navigation_history.test.js
  * Verification for Requirement I1:
- * - History integration via pushState / popstate / replaceState using the SAME URL.
+ * - History integration via pushState / popstate / replaceState with hash routes.
  * - Same screen re-render does NOT grow history depth or pushState.
  * - Popstate restores view and render without re-pushing.
  * - Initial entry uses replaceState with depth 0.
@@ -135,7 +135,7 @@ describe('I1: Navigation & History Integration', () => {
     expect(env.getHistoryDepth()).toBe(0);
   });
 
-  it('pushes history entry per screen change using the SAME URL (state object only)', () => {
+  it('pushes history entry per screen change with a hash route', () => {
     mockHistory.pushState.mockClear();
 
     // Navigate to Modes
@@ -143,6 +143,7 @@ describe('I1: Navigation & History Integration', () => {
     expect(mockHistory.pushState).toHaveBeenCalledTimes(1);
     expect(mockHistory.pushState).toHaveBeenCalledWith(
       { view: { screen: 'modes', catId: 'essen', mode: null, highlightIdx: null, fromSearch: false }, depth: 1 },
+      '',
       ''
     );
     expect(env.getView().screen).toBe('modes');
@@ -154,6 +155,7 @@ describe('I1: Navigation & History Integration', () => {
     expect(mockHistory.pushState).toHaveBeenCalledTimes(2);
     expect(mockHistory.pushState).toHaveBeenLastCalledWith(
       { view: { screen: 'exercise', catId: 'essen', mode: 'mcq', highlightIdx: null, fromSearch: false }, depth: 2 },
+      '',
       ''
     );
     expect(env.getHistoryDepth()).toBe(2);

@@ -105,18 +105,23 @@ describe('Site Build & Distribution Integrity (site/)', () => {
       'sync/sync_manager.js',
       'vendor/firebase-sync.bundle.js',
       'fonts/fonts.css',
-      'fonts/font_1.woff2',
-      'fonts/font_2.woff2',
-      'fonts/font_3.woff2',
-      'fonts/font_4.woff2',
-      'fonts/font_5.woff2',
-      'fonts/font_6.woff2',
+      'fonts/OFL-IBM-Plex.txt',
+      'fonts/plex-arabic-400.woff2',
+      'fonts/plex-arabic-500.woff2',
+      'fonts/plex-arabic-600.woff2',
+      'fonts/plex-arabic-700.woff2',
+      'fonts/plex-latin-400.woff2',
+      'fonts/plex-latin-500.woff2',
+      'fonts/plex-latin-600.woff2',
+      'fonts/plex-latin-ext-400.woff2',
+      'fonts/plex-latin-ext-500.woff2',
+      'fonts/plex-latin-ext-600.woff2',
       'icons/icon.svg',
       'icons/icon-192.png',
       'icons/icon-512.png',
-      'icons/icon-maskable-192.png',
       'icons/icon-maskable-512.png',
-      'icons/icon-maskable.svg'
+      'icons/apple-touch-icon-180.png',
+      'icons/favicon-32.png'
     ]);
 
     for (const file of actualFiles) {

@@ -26,8 +26,8 @@ describe('Service Worker Configuration & Precache Hardening (sw.js)', () => {
 
   it('declares OPTIONAL_ASSETS with non-blocking error handling', () => {
     expect(swCode).toMatch(/const\s+OPTIONAL_ASSETS\s*=\s*\[[\s\S]*?\];/);
-    for (let i = 1; i <= 6; i++) {
-      expect(swCode).toContain(`./fonts/font_${i}.woff2`);
+    for (const f of ['plex-arabic-400.woff2', 'plex-arabic-500.woff2', 'plex-arabic-600.woff2', 'plex-arabic-700.woff2', 'plex-latin-400.woff2', 'plex-latin-500.woff2', 'plex-latin-600.woff2', 'plex-latin-ext-400.woff2', 'plex-latin-ext-500.woff2', 'plex-latin-ext-600.woff2']) {
+      expect(swCode).toContain(`./fonts/${f}`);
     }
     expect(swCode).toContain("'./icons/icon.svg'");
     expect(swCode).toContain("'./icons/icon-192.png'");

@@ -147,7 +147,7 @@ async function run() {
 
       const hasHtml = urls.some(u => u.includes('index.html') || u.endsWith('/'));
       const hasCss = urls.some(u => u.includes('fonts.css'));
-      const hasFonts = urls.some(u => u.includes('font_1.woff2'));
+      const hasFonts = urls.some(u => u.includes('plex-arabic-400.woff2'));
 
       return {
         found: true,
@@ -225,15 +225,15 @@ async function run() {
     }
     console.log('✓ Progress data successfully saved and persisted across offline reloads');
 
-    // (e) Typography check: Cairo font is loaded and NO external Google fonts requested
+    // (e) Typography check: IBM Plex Sans Arabic is loaded and NO external Google fonts requested
     const cairoReady = await page.evaluate(async () => {
       await document.fonts.ready;
-      return document.fonts.check('16px Cairo');
+      return document.fonts.check('16px "IBM Plex Sans Arabic"');
     });
     if (!cairoReady) {
-      throw new Error('Cairo font was not reported as ready by document.fonts.check');
+      throw new Error('IBM Plex Sans Arabic font was not reported as ready by document.fonts.check');
     }
-    console.log('✓ Cairo font loaded and verified offline');
+    console.log('✓ IBM Plex Sans Arabic font loaded and verified offline');
 
     const externalFontRequests = allRequests.filter(r =>
       r.url.includes('fonts.googleapis.com') || r.url.includes('fonts.gstatic.com')

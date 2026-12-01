@@ -1,4 +1,4 @@
-# 🇩🇪 تطبيق تعلّم الألمانية للمتحدثين بالعربية · Deutsch lernen
+# 🇩🇪 كنز · Kanz — تطبيق تعلّم الألمانية للمتحدثين بالعربية
 
 تطبيق ويب تقدمي (PWA) متكامل لتعليم اللغة الألمانية، يضم 1601 مفردة موزعة على 40 قسماً، مع صيغ الجمع، التكرار المتباعد الذكي (SRS)، أنماط استماع وبطاقات 3D، وتفضيل تلقائي لأصوات النطق الألمانية الرجالية، ويعمل بكفاءة تامة دون الحاجة إلى اتصال بالإنترنت.
 
@@ -40,11 +40,14 @@ German_App/
 │
 ├── fonts/                     # الخطوط المدمجة محلياً للعمل بدون إنترنت
 │   ├── fonts.css              # تعريفات @font-face
-│   └── font_1.woff2..font_6   # ملفات الخطوط بصيغة WOFF2
+│   ├── plex-arabic-400..700.woff2      # IBM Plex Sans Arabic (عربي)
+│   ├── plex-latin-400..600.woff2       # IBM Plex Sans (لاتيني)
+│   ├── plex-latin-ext-400..600.woff2   # IBM Plex Sans (لاتيني موسّع)
+│   └── OFL-IBM-Plex.txt       # رخصة SIL Open Font License 1.1
 │
 ├── icons/                     # أيقونات التطبيق للشاشات والهواتف (PNG & SVG)
 │   ├── icon.svg, icon-192.png, icon-512.png
-│   └── icon-maskable.svg, icon-maskable-192.png, icon-maskable-512.png
+│   └── icon-maskable-512.png, apple-touch-icon-180.png, favicon-32.png
 │
 ├── scripts/                   # سكربتات البناء والتشخيص
 │   ├── build_site.js          # تجميع وتوليد مجلد التوزيع النظيف (site/) للنشر
@@ -142,7 +145,7 @@ German_App/
    ```
    أو قم بتشغيل فحص ويندوز الشامل عبر النقر المزدوج على `Run_Windows_Checks.bat`.
 2. **ترقية إصدار الكاش (Bump CACHE_NAME):**
-   - افتح ملف `sw.js` وقم بزيادة رقم الإصدار في `CACHE_NAME` (مثلاً إلى `deutsch-lernen-v28`).
+   - افتح ملف `sw.js` وقم بزيادة رقم الإصدار في `CACHE_NAME` (مثلاً إلى `deutsch-lernen-v29`).
    - اختبار `tests/sw_static_check.test.js` يتحقق من اسم الكاش تلقائياً.
    - إن غيّرت أي ملف مخزّن مؤقتاً (مثل `sync/*.js` أو الخطوط أو الأيقونات) دون ترقية `CACHE_NAME` سيفشل اختبار `tests/sw_cache_version.test.js` ويخبرك بالخطوة المطلوبة. بعد الترقية شغّل:
      ```bash
@@ -416,7 +419,7 @@ German_App/
 ---
 
 ### 📄 إشعارات وتراخيص الطرف الثالث (Third-Party Notices)
-- تفاصيل تراخيص الخطوط المستضافة محلياً في `fonts/` (`Cairo` و `Space Grotesk` - رخصة SIL Open Font License 1.1) وحزمة Firebase JS SDK المجمعة في `vendor/firebase-sync.bundle.js` (Apache-2.0) موثقة بالكامل في ملف [`THIRD_PARTY_NOTICES.md`](file:///mnt/c/German_App/THIRD_PARTY_NOTICES.md).
+- تفاصيل تراخيص الخطوط المستضافة محلياً في `fonts/` (`IBM Plex Sans Arabic` و `IBM Plex Sans` - رخصة SIL Open Font License 1.1) وحزمة Firebase JS SDK المجمعة في `vendor/firebase-sync.bundle.js` (Apache-2.0) موثقة بالكامل في ملف [`THIRD_PARTY_NOTICES.md`](file:///mnt/c/German_App/THIRD_PARTY_NOTICES.md).
 
 ---
 

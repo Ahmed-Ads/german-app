@@ -1,6 +1,6 @@
-// Service Worker for Deutsch Lernen PWA
-// Cache Version: v25 (Phase A1: CSS and vocabulary data split into separate files)
-const CACHE_NAME = 'deutsch-lernen-v28';
+// Service Worker for Kanz PWA
+// Cache Version: v29 (Phase B2: IBM Plex fonts, Kanz icons, app shell)
+const CACHE_NAME = 'deutsch-lernen-v29';
 
 // Critical precache assets: Service Worker installation MUST fail if any of these cannot be cached,
 // ensuring the previous Service Worker remains active and clients are not left in a broken state.
@@ -11,7 +11,9 @@ const CRITICAL_ASSETS = [
   './manifest.json',
   './styles.css',
   './data/categories.js',
-  './fonts/fonts.css'
+  './fonts/fonts.css',
+  './fonts/plex-arabic-400.woff2',
+  './fonts/plex-latin-400.woff2'
 ];
 
 // Optional assets: Fonts, icons, and sync modules are cached defensively. If any fails to download,
@@ -20,17 +22,20 @@ const CRITICAL_ASSETS = [
 // downloading dead weight for offline learners when sync is inert; it is fetched and runtime-cached
 // on demand only when sync is configured and activated by the user.
 const OPTIONAL_ASSETS = [
-  './fonts/font_1.woff2',
-  './fonts/font_2.woff2',
-  './fonts/font_3.woff2',
-  './fonts/font_4.woff2',
-  './fonts/font_5.woff2',
-  './fonts/font_6.woff2',
+  './fonts/plex-arabic-500.woff2',
+  './fonts/plex-arabic-600.woff2',
+  './fonts/plex-arabic-700.woff2',
+  './fonts/plex-latin-500.woff2',
+  './fonts/plex-latin-600.woff2',
+  './fonts/plex-latin-ext-400.woff2',
+  './fonts/plex-latin-ext-500.woff2',
+  './fonts/plex-latin-ext-600.woff2',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon-maskable-192.png',
   './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon-180.png',
+  './icons/favicon-32.png',
   './firebase-config.js',
   './sync/legacy_index_ids.js',
   './sync/merge_policy.js',
@@ -57,17 +62,25 @@ function cleanRedirectedResponse(response) {
   });
 }
 
+// Resolve a precache path to an absolute, fragment-free URL based on the worker's own URL.
+// Relative strings handed to cache.addAll()/cache.add() may be resolved against the triggering
+// client's URL, and the client URL now carries a '#/route' fragment (hash routing); that produced
+// a cache key such as '/#/home' and left the real root document uncached, breaking offline start-up.
+function resolveAssetUrl(assetPath) {
+  return new URL(assetPath, self.location.href).href;
+}
+
 // Install: Cache critical assets strictly (fail install if any fails), optional assets resiliently
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async cache => {
       // 1. Critical assets: cache.addAll rejects if any request fails, aborting installation
-      await cache.addAll(CRITICAL_ASSETS);
+      await cache.addAll(CRITICAL_ASSETS.map(resolveAssetUrl));
 
       // 2. Optional assets: cache individually with error handling to avoid breaking install
       await Promise.all(
         OPTIONAL_ASSETS.map(url => {
-          return cache.add(url).catch(err => {
+          return cache.add(resolveAssetUrl(url)).catch(err => {
             console.warn(`[SW] Optional precache failed for asset: ${url}`, err);
           });
         })
@@ -136,6 +149,13 @@ self.addEventListener('fetch', event => {
     }
 
     // Network-First with 3-second timeout for HTML to ensure fast fallback offline or on poor network
+    // HTML responses are stored/looked up under a fragment-free URL: navigation URLs include the
+    // '#/route' fragment, and Cache Storage keys are exact URLs, so a hashed key would never be
+    // found by caches.match('./') and offline navigation would fail.
+    const htmlCacheUrl = new URL(event.request.url);
+    htmlCacheUrl.hash = '';
+    const htmlCacheKey = htmlCacheUrl.href;
+
     event.respondWith(
       (async () => {
         try {
@@ -149,7 +169,7 @@ self.addEventListener('fetch', event => {
               if (response && response.status === 200) {
                 const copy = cleanRedirectedResponse(response.clone());
                 event.waitUntil(
-                  caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy))
+                  caches.open(CACHE_NAME).then(cache => cache.put(htmlCacheKey, copy))
                 );
               }
               resolve(cleanRedirectedResponse(response));
@@ -160,7 +180,7 @@ self.addEventListener('fetch', event => {
           });
           return networkResponse;
         } catch (err) {
-          const cachedRequest = await caches.match(event.request);
+          const cachedRequest = await caches.match(htmlCacheKey);
           if (cachedRequest) return cleanRedirectedResponse(cachedRequest);
           const cachedRoot = (await caches.match('./')) || (await caches.match('/'));
           if (cachedRoot) return cleanRedirectedResponse(cachedRoot);

@@ -1,8 +1,8 @@
 {
   "id": "deutsch-lernen-pwa",
-  "name": "تعلّم الألمانية · Deutsch lernen",
-  "short_name": "الألمانية",
-  "description": "تطبيق تفاعلي لمتحدثي العربية لإتقان 952 كلمة ألمانية وقواعدها مع صيغ الجمع والتكرار المتباعد",
+  "name": "Kanz كنز",
+  "short_name": "Kanz",
+  "description": "كنز (Kanz) — تعلّم الألمانية بالعربية: 1601 كلمة ألمانية في 40 قسمًا مع صيغ الجمع والتكرار المتباعد والمراجعة الذكية.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
@@ -12,12 +12,6 @@
   "theme_color": "#10242F",
   "categories": ["education", "productivity", "utilities"],
   "icons": [
-    {
-      "src": "icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
     {
       "src": "icons/icon-192.png",
       "sizes": "192x192",
@@ -29,12 +23,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "icons/icon-maskable-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
     },
     {
       "src": "icons/icon-maskable-512.png",

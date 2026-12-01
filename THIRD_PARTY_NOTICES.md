@@ -8,19 +8,19 @@ This project vendors or self-hosts the following third-party open-source compone
 
 The application self-hosts web fonts to enable complete offline functionality without external CDN dependencies.
 
-### Cairo Font Family
-- **Component**: Cairo (`Cairo-Regular`, `Cairo-SemiBold`, `Cairo-Bold`, `Cairo-ExtraBold`)
-- **Files**: `fonts/font_1.woff2`, `fonts/font_2.woff2`, `fonts/font_3.woff2`, `fonts/fonts.css`
-- **License Identifier**: SIL Open Font License 1.1 (OFL-1.1) — *Note: verify against upstream source as binary .woff2 headers do not contain license text.*
-- **Upstream Source**: https://github.com/Gue3bara/Cairo / https://fonts.google.com/specimen/Cairo
-- **Full License Text**: full license text: to be added by the owner from the upstream source
+### IBM Plex Sans Arabic Font Family
+- **Component**: IBM Plex Sans Arabic (`400`, `500`, `600`, `700`)
+- **Files**: `fonts/plex-arabic-400.woff2` … `fonts/plex-arabic-700.woff2`, `fonts/fonts.css`
+- **License Identifier**: SIL Open Font License 1.1 (OFL-1.1)
+- **Upstream Source**: https://github.com/IBM/plex
+- **Full License Text**: `fonts/OFL-IBM-Plex.txt`
 
-### Space Grotesk Font Family
-- **Component**: Space Grotesk (`SpaceGrotesk-Medium`, `SpaceGrotesk-Bold`)
-- **Files**: `fonts/font_4.woff2`, `fonts/font_5.woff2`, `fonts/font_6.woff2`, `fonts/fonts.css`
-- **License Identifier**: SIL Open Font License 1.1 (OFL-1.1) — *Note: verify against upstream source as binary .woff2 headers do not contain license text.*
-- **Upstream Source**: https://github.com/floriankarsten/space-grotesk / https://fonts.google.com/specimen/Space+Grotesk
-- **Full License Text**: full license text: to be added by the owner from the upstream source
+### IBM Plex Sans Font Family
+- **Component**: IBM Plex Sans (`400`, `500`, `600`) — Latin + Latin-Extended subsets
+- **Files**: `fonts/plex-latin-400.woff2` … `fonts/plex-latin-600.woff2`, `fonts/plex-latin-ext-400.woff2` … `fonts/plex-latin-ext-600.woff2`, `fonts/fonts.css`
+- **License Identifier**: SIL Open Font License 1.1 (OFL-1.1)
+- **Upstream Source**: https://github.com/IBM/plex
+- **Full License Text**: `fonts/OFL-IBM-Plex.txt`
 
 ---
 
