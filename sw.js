@@ -1,6 +1,6 @@
 // Service Worker for Kanz PWA
-// Cache Version: v29 (Phase B2: IBM Plex fonts, Kanz icons, app shell)
-const CACHE_NAME = 'deutsch-lernen-v29';
+// Cache Version: v30 (Phase B3: new home, start flow)
+const CACHE_NAME = 'deutsch-lernen-v30';
 
 // Critical precache assets: Service Worker installation MUST fail if any of these cannot be cached,
 // ensuring the previous Service Worker remains active and clients are not left in a broken state.

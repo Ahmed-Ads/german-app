@@ -43,6 +43,15 @@ test.describe('360px Mobile Viewport Overflow Audit & Screenshots', () => {
 
     await page.setViewportSize({ width: 360, height: 740 });
 
+    // Phase B3: audit the Home screen for an EXISTING install (a fresh install
+    // now opens the start flow; that is covered by tests/home_onboarding.spec.js).
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('kanz_ui_onboarded', '1');
+        localStorage.setItem('kanz_ui_save_prompt', '1');
+      } catch (e) {}
+    });
+
     const auditResults = {};
 
     async function auditCurrentScreen(screenKey, screenName) {

@@ -9,13 +9,24 @@ test.describe('New Categories Real Keyboard Interaction & Rules (Task 6d)', () =
     page.on('pageerror', err => {
       console.error('[PAGE ERROR]', err.message);
     });
+    // Phase B3: these tests describe an EXISTING install (a fresh install
+    // opens the start flow; see tests/home_onboarding.spec.js).
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('kanz_ui_onboarded', '1');
+        localStorage.setItem('kanz_ui_save_prompt', '1');
+      } catch (e) {}
+    });
     await page.goto(fileUrl);
     await page.waitForLoadState('domcontentloaded');
   });
 
-  test('1. Home screen shows 40 category cards without overflow at 360px viewport', async ({ page }) => {
+  test('1. Sections screen shows 40 category cards without overflow at 360px viewport', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.waitForSelector('#app');
+    // Phase B3: the full category grid moved from Home to #/sections.
+    await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
+    await page.waitForSelector('.cat-card[data-cat]');
 
     const cardCount = await page.evaluate(() => {
       return document.querySelectorAll('.cat-card[data-cat]').length;

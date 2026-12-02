@@ -268,17 +268,19 @@ test.describe('Verbs Conjugation & App Keyboard Interaction (Release v1.18)', ()
     expect(secondQuestionInput.value).toBe('');
   });
 
-  test('(e) Search input Enter does not trigger unintended navigation or errors', async ({ page }) => {
+  test('(e) Sections search input Enter does not trigger unintended navigation or errors', async ({ page }) => {
     const fileUrl = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');
     await page.goto(fileUrl);
     await page.waitForLoadState('domcontentloaded');
 
+    // Phase B3: search moved from Home to #/sections.
+    await page.evaluate(() => { window.go({ screen: 'sections' }); });
     await page.waitForSelector('#vocabSearchInput');
     await page.keyboard.type('Haus');
     await page.keyboard.press('Enter');
 
     const currentScreen = await page.evaluate(() => view.screen);
-    expect(currentScreen).toBe('home');
+    expect(currentScreen).toBe('sections');
   });
 
   test('(f) Verbs conj quiz: 263 verbs, real key events for abholen (A2 separable), fliegen (A2 sein), überlegen (B1 inseparable), ausfallen (B1 separable+sein), vorschlagen (B1 separable strong)', async ({ page }) => {

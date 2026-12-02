@@ -8408,6 +8408,147 @@ function miniSpeak(text){
 
 function speakText(cat){ return cat.speak || cat.de; }
 
+/* ======================= PHASE B3: HOME + START FLOW HELPERS =======================
+   Pure functions live here so they can be unit-tested without a DOM. */
+const UI_ONBOARDED_KEY = 'kanz_ui_onboarded';
+const UI_SAVE_PROMPT_KEY = 'kanz_ui_save_prompt';
+let onboardingStep = null; // null | 'welcome' | 'goal'
+
+function uiFlagGet(key){
+  try { return (typeof window !== 'undefined' && window.localStorage) ? window.localStorage.getItem(key) : null; }
+  catch(e){ return null; }
+}
+function uiFlagSet(key, value){
+  try {
+    if(typeof window !== 'undefined' && window.localStorage){
+      if(value) window.localStorage.setItem(key, '1');
+      else window.localStorage.removeItem(key);
+    }
+  } catch(e){ /* storage may be blocked; the UI still works for this session */ }
+}
+
+/* Time-of-day greeting. Device local hour, 0-23. */
+function greetingForHour(hour){
+  const h = ((Math.floor(Number(hour)) % 24) + 24) % 24;
+  if(h >= 5 && h < 12) return 'صباح الخير';
+  if(h >= 12 && h < 17) return 'طاب يومك';
+  if(h >= 17 && h < 22) return 'مساء الخير';
+  return 'ليلة سعيدة';
+}
+
+/* Deterministic word-of-the-day: the local date string picks the index. */
+function wordOfDayIndex(dateStr, total){
+  const n = Math.max(0, Math.floor(Number(total) || 0));
+  if(n === 0) return 0;
+  const s = String(dateStr || '');
+  let h = 2166136261;
+  for(let i = 0; i < s.length; i++){
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h) % n;
+}
+
+/* Treasure gems: one per 100 mastered words, 5 slots. */
+function gemInfo(mastered){
+  const m = Math.max(0, Math.floor(Number(mastered) || 0));
+  const earned = Math.min(5, Math.floor(m / 100));
+  if(earned >= 5){
+    return { earned:5, total:5, remaining:0, pct:100, complete:true };
+  }
+  const nextTarget = (earned + 1) * 100;
+  const withinGem = m - (earned * 100);
+  return {
+    earned,
+    total:5,
+    remaining: nextTarget - m,
+    pct: Math.round((withinGem / 100) * 100),
+    complete:false
+  };
+}
+
+function hasMeaningfulProgress(prog){
+  if(!prog || typeof prog !== 'object') return false;
+  for(const cat of Object.values(prog)){
+    if(!cat || typeof cat !== 'object') continue;
+    for(const [mode, mv] of Object.entries(cat)){
+      if(mode === 'coreAcked' || !mv || typeof mv !== 'object') continue;
+      if(Number(mv.unlocked) > 0) return true;
+      if(mv.counts && Object.keys(mv.counts).length > 0) return true;
+    }
+  }
+  return false;
+}
+
+/* Existing users must never see the start flow. */
+function hasExistingUserData(snapshot){
+  const s = snapshot || {};
+  return !!(s.onboarded || s.hasAnswered || s.hasProgress || s.hasStarred || s.hasSrs || s.hasGoal);
+}
+
+function detectExistingUserData(){
+  const hasGoal = (()=>{
+    try {
+      return (typeof window !== 'undefined' && window.localStorage) ? window.localStorage.getItem('deutsch_daily_goal_v1') !== null : false;
+    } catch(e){ return false; }
+  })();
+  return hasExistingUserData({
+    onboarded: uiFlagGet(UI_ONBOARDED_KEY) === '1',
+    hasAnswered: !!(typeof stats !== 'undefined' && stats && (stats.totalAnswered > 0 || stats.current > 0 || !!stats.lastDate)),
+    hasProgress: hasMeaningfulProgress(typeof progress !== 'undefined' ? progress : null),
+    hasStarred: !!(typeof starredSet !== 'undefined' && starredSet && starredSet.size > 0),
+    hasSrs: !!(typeof srsStore !== 'undefined' && srsStore && Object.keys(srsStore).length > 0),
+    hasGoal
+  });
+}
+
+function onboardingActive(){
+  return onboardingStep === 'welcome' || onboardingStep === 'goal';
+}
+
+/* Save-progress prompt: one-time, only for configured sync + signed-out users
+   after their first completed answer. UI-only flag, never synced. */
+function savePromptEligible(state){
+  const s = state || {};
+  return !s.dismissed && !!s.onboarded && !!s.answered && !!s.configured && !s.signedIn;
+}
+
+function allWordsFlat(){
+  const out = [];
+  CATEGORIES.forEach(cat => {
+    (cat.words || []).forEach((word, idx) => out.push({ cat, word, idx }));
+  });
+  return out;
+}
+
+function wordOfDay(){
+  const flat = allWordsFlat();
+  if(!flat.length) return null;
+  return flat[wordOfDayIndex(todayStr(), flat.length)];
+}
+
+function gemSvgMarkup(earned){
+  return `<span class="gem${earned ? ' earned' : ''}" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 9l4-5h8l4 5-8 11z"/><path d="M4 9h16M8 4l4 16 4-16"/></svg></span>`;
+}
+
+/* Reuse the one lockup definition from the static sidebar (no duplicate path
+   data in the bundle). IDs are stripped so the clone cannot clash. */
+function kanzLockupMarkup(extraClass){
+  const src = (typeof document !== 'undefined') ? document.querySelector('#appNav .kanz-lockup') : null;
+  if(!src) return '';
+  let html = src.outerHTML.replace(/\sid="[^"]*"/g, '');
+  const cls = 'kanz-lockup' + (extraClass ? ' ' + extraClass : '');
+  html = html.replace('class="kanz-lockup"', 'class="' + cls + '"');
+  return html;
+}
+
+function syncConfigured(){
+  const sm = (typeof window !== 'undefined') ? window.syncManager : null;
+  if(!sm || typeof sm.getStatus !== 'function') return false;
+  const st = sm.getStatus();
+  return !!(st && st.isConfigured);
+}
+
 function noteLine(w){ return w.note ? `<div class="fbnote">💡 ${escapeHtml(w.note)}</div>` : ''; }
 
 const VERB_PRONOUNS = ['ich', 'du', 'er/sie/es', 'wir', 'ihr', 'sie/Sie'];
@@ -9125,7 +9266,8 @@ function renderShell(){
       else el.removeAttribute('aria-current');
     });
   }
-  document.body.classList.toggle('focus-mode', isFocusScreen(view.screen));
+  document.body.classList.toggle('focus-mode', isFocusScreen(view.screen) || onboardingActive());
+  document.body.classList.toggle('onboarding-mode', onboardingActive());
 }
 
 function cloneView(v){
@@ -9174,6 +9316,7 @@ function refreshAfterSync(status, event){
 
 function go(v, opts){
   opts = opts || {};
+  if (typeof onboardingActive === 'function' && onboardingActive()) onboardingStep = null;
   if (typeof dismissActionToast === 'function') dismissActionToast();
   const currentScreen = view && view.screen;
   const nextView = Object.assign({}, view, v);
@@ -9255,12 +9398,22 @@ function attachHeaderListeners(){
   const gBtn = document.getElementById('headGoalBtn');
   if(gBtn) gBtn.addEventListener('click', ()=> go({screen:'progress'}));
   const bHome = document.getElementById('brandHomeBtn');
-  if(bHome) bHome.addEventListener('click', ()=> go({screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false}));
+  if(bHome){
+    bHome.addEventListener('click', ()=> go({screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false}));
+    bHome.addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter' || e.key === ' '){
+        e.preventDefault();
+        go({screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false});
+      }
+    });
+  }
 }
 
 function render(){
   if (typeof dismissActionToast === 'function') dismissActionToast();
-  if(view.screen==='home') renderHome();
+  if(!onboardingStep && view.screen==='home' && !detectExistingUserData()) onboardingStep = 'welcome';
+  if(onboardingActive()) renderOnboarding();
+  else if(view.screen==='home') renderHome();
   else if(view.screen==='sections') renderSections();
   else if(view.screen==='review') renderReview();
   else if(view.screen==='progress') renderStats('progress');
@@ -9285,12 +9438,8 @@ function headerHtml(showBack, backTo){
   const goalC = getDailyGoal();
   return `
   <header class="app-head">
-    <div class="brand" id="brandHomeBtn" style="cursor:pointer;" title="الرئيسية">
+    <div class="brand" id="brandHomeBtn" style="cursor:pointer;" title="الرئيسية" role="link" tabindex="0" aria-label="الرئيسية">
       ${KANZ_MARK_SVG}
-      <div>
-        <h1>كنز <span class="brand-latin" lang="de" dir="ltr">Kanz</span></h1>
-        <p>تعلّم الألمانية بالعربية</p>
-      </div>
     </div>
     <div class="head-actions">
       <div class="goal-badge" id="headGoalBtn" title="الهدف اليومي (اضغط لتعديل الهدف)">
@@ -9302,10 +9451,6 @@ function headerHtml(showBack, backTo){
         <span class="streak-num">${s}</span>
         <span class="streak-lbl">${sLabel}</span>
       </div>
-      <button class="stats-btn" id="headStatsBtn" title="الإحصائيات">
-        <svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
-        <span>الإحصائيات</span>
-      </button>
       ${showBack ? `<button class="backbtn" id="backBtn">${backTo}</button>` : ''}
     </div>
   </header>`;
@@ -9366,202 +9511,323 @@ function searchVocabulary(query){
 }
 if(typeof window !== 'undefined'){ window.searchVocabulary = searchVocabulary; }
 
-function renderHome(){
-  const cards = ORDERED_CATEGORIES.map((c,i)=>{
-    const color = PALETTE[i % PALETTE.length];
-    const mcqPct = categoryProgressPct(c.id,'mcq');
-    const wPct = categoryProgressPct(c.id,'written');
-    const core = coreCountFor(c);
-    const extra = c.words.length - core;
-    return `
-    <div class="cat-card" data-cat="${c.id}">
-      <div class="cat-shape" style="background:${color};border-radius:${i%2===0?'50%':'6px'}"></div>
-      <h3>${c.ar}</h3>
-      <span class="de" lang="de" dir="ltr">${c.de}${miniSpeak(speakText(c))}</span>
-      <div class="bar-bg"><div class="bar-fill" style="width:${(mcqPct+wPct)/2}%;background:var(--color-text)"></div></div>
-      <div class="cat-meta">${core} كلمة أساسية${extra>0 ? ` + ${extra} إضافية` : ''} · اختيار ${mcqPct}% · كتابة ${wPct}%</div>
-    </div>`;
-  }).join('');
-
-  const poolCount = learnedPool().length;
-  const diffCount = difficultPool('mcq').length + difficultPool('written').length;
-
-  app.innerHTML = `
-    ${headerHtml(false)}
-    
-    <!-- Search Box Across All 30 Sections -->
-    <div class="search-box-wrap">
-      <div class="search-input-box">
-        <svg class="search-icon" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-        <input type="text" id="vocabSearchInput" placeholder="🔍 ابحث في جميع الكلمات (${CATEGORIES.length} قسمًا) بالألماني أو العربي..." value="${escapeAttr(lastSearchQuery || '')}" autocomplete="off" />
-        <button id="clearSearchBtn" class="search-clear-btn" style="${lastSearchQuery ? '' : 'display:none;'}" title="مسح">✕</button>
-      </div>
-      <div id="searchResults" class="search-results-panel" style="display:none;"></div>
-    </div>
-
-    <p style="color:var(--color-text-secondary);font-size:14px;margin-bottom:18px;">اختر قسمًا لتبدأ التدريب على كلماته</p>
-    
-    <!-- Smart SRS Daily Review Card -->
-    <div class="cat-card card-srs-review" id="srsReviewCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-correct);cursor:pointer;${srsDuePool().length===0?'filter:none;':''}">
-      <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;color:var(--color-correct);">📅 مراجعة اليوم الذكية (SRS)</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${srsDuePool().length > 0 ? `${srsDuePool().length} كلمة مستحقة للمراجعة اليوم بحسب فترات النسيان` : 'تمت مراجعة كل كلمات اليوم بنجاح 🎉'}</span>
-      </div>
-      <button class="backbtn" style="white-space:nowrap;background:var(--color-action);color:var(--color-on-action);border-color:var(--color-action);">ابدأ المراجعة</button>
-    </div>
-
-    <!-- Starred Words Bank Card -->
-    <div class="cat-card" id="starredBankCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-gold);cursor:pointer;${starredPool().length===0?'filter:none;':''}">
-      <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;color:var(--color-text);">⭐ بنك الكلمات المميزة</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${starredPool().length > 0 ? `${starredPool().length} كلمة مميزة بنجمة لحفظها ومراجعتها الخاصة` : 'لم تقم بتمييز أي كلمات بعد — اضغط ⭐ بجانب أي كلمة لحفظها هنا'}</span>
-      </div>
-      <button class="backbtn" style="white-space:nowrap;">عرض الكلمات</button>
-    </div>
-    <div class="cat-card" id="globalReviewCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-text);cursor:pointer;${poolCount===0?'filter:grayscale(30%);':''}">
-      <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;">🔁 مراجعة شاملة لكل الكلمات</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${poolCount > 0 ? `${poolCount} كلمة اتعلمتها من كل الأقسام مع بعض` : 'لسه فاضية — ابدأ تدرّب على أي قسم وهتتملى تلقائي'}</span>
-      </div>
-      <button class="backbtn" style="white-space:nowrap;">ابدأ المراجعة</button>
-    </div>
-    <div class="cat-card" id="difficultBankCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;border:2px solid var(--color-wrong);cursor:pointer;${diffCount===0?'filter:grayscale(30%);':''}">
-      <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;">🎯 بنك الكلمات الصعبة</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${diffCount > 0 ? `${diffCount} كلمة لسه بتغلط فيها — يستاهلوا تركيز أكتر` : 'مفيش كلمات صعبة دلوقتي 🎉'}</span>
-      </div>
-      <button class="backbtn" style="white-space:nowrap;">ذاكرها</button>
-    </div>
-    <div class="grid">${cards}</div>
-    <div class="footnote">
-      تقدّمك محفوظ تلقائيًا وهيفضل موجود لما ترجع للتطبيق تاني.<br>
-      <button class="backbtn" id="resetBtn" style="margin-top:10px;font-size:12px;padding:6px 14px;">تصفير كل التقدّم</button>
-    </div>
-  `;
-
-  // Bind Search events
-  const sInput = document.getElementById('vocabSearchInput');
-  const sClear = document.getElementById('clearSearchBtn');
-  const sPanel = document.getElementById('searchResults');
-  renderUmlautBar(sInput);
-
-  function doSearch(){
-    const query = sInput.value.trim();
-    lastSearchQuery = query;
-    if(!query){
-      sPanel.style.display = 'none';
-      sPanel.innerHTML = '';
-      sClear.style.display = 'none';
-      return;
-    }
-    sClear.style.display = 'flex';
-    const matches = searchVocabulary(query);
-    if(matches.length === 0){
-      sPanel.innerHTML = `<div class="search-no-results">لم يتم العثور على نتائج تطابق: <b>${escapeHtml(query)}</b></div>`;
-      sPanel.style.display = 'block';
-      return;
-    }
-
-    const maxItems = 40;
-    const itemsHtml = matches.slice(0, maxItems).map(m => {
-      return `
-      <div class="search-res-item" data-cat="${escapeAttr(m.catId)}" data-idx="${m.idx}">
-        <div class="search-res-main">
-          <div class="search-res-word">
-            <span class="search-res-de de" lang="de" dir="ltr">${escapeHtml(m.fullDe)}</span>
-            <span class="search-res-ar">${escapeHtml(m.word.ar)}</span>
-          </div>
-          ${m.word.s ? `
-          <div class="search-res-sentence">
-            <span class="de" lang="de" dir="ltr">${escapeHtml(m.word.s)}</span> — <span>${escapeHtml(m.word.sar || '')}</span>
-          </div>` : ''}
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <button class="mini-speak" data-speak="${escapeAttr(m.fullDe)}" title="استمع للنطق">
-            ${MINI_SPEAK_SVG}
-          </button>
-          <span class="search-res-cat">${escapeHtml(m.cat.ar)} · ${escapeHtml(m.cat.de)}</span>
-        </div>
-      </div>`;
-    }).join('');
-
-    sPanel.innerHTML = `
-      <div class="search-res-header">
-        <span>تم العثور على <b>${matches.length}</b> كلمة في كل الأقسام</span>
-        ${matches.length > maxItems ? `<span style="font-size:11px;">(يُعرض أول ${maxItems} كلمة)</span>` : ''}
-      </div>
-      <div class="search-res-list">${itemsHtml}</div>
-    `;
-    sPanel.style.display = 'block';
-
-    // Click handler for search items: navigate directly to word in its section
-    sPanel.querySelectorAll('.search-res-item').forEach(el => {
-      el.addEventListener('click', (e) => {
-        if(e.target.closest('.mini-speak')) return;
-        const catId = el.dataset.cat;
-        const idx = parseInt(el.dataset.idx, 10);
-        go({ screen:'wordlist', catId, highlightIdx: idx, fromSearch: true });
-      });
-    });
-
-    sPanel.querySelectorAll('.mini-speak[data-speak]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        speak(btn.dataset.speak);
-      });
-    });
-  }
-
-  sInput.addEventListener('input', doSearch);
-  sClear.addEventListener('click', () => {
-    sInput.value = '';
-    lastSearchQuery = '';
-    doSearch();
-    sInput.focus();
-  });
-
-  if(lastSearchQuery){
-    doSearch();
-  }
-
-  app.querySelectorAll('.cat-card[data-cat]').forEach(el=>{
-    el.addEventListener('click', ()=> go({screen:'modes', catId: el.dataset.cat, fromSearch:false}));
-  });
-  const grc = document.getElementById('globalReviewCard');
-  if(grc) grc.addEventListener('click', ()=> go({screen:'globalReview', fromSearch:false}));
-  const dbc = document.getElementById('difficultBankCard');
-  if(dbc) dbc.addEventListener('click', ()=> go({screen:'difficultBank', fromSearch:false}));
-  const src = document.getElementById('srsReviewCard');
-  if(src) src.addEventListener('click', ()=> go({screen:'exercise', mode:'srsReview'}));
-  const sbc = document.getElementById('starredBankCard');
-  if(sbc) sbc.addEventListener('click', ()=> go({screen:'starredList'}));
-  document.getElementById('resetBtn').addEventListener('click', async ()=>{
-    const sm = typeof window !== 'undefined' ? window.syncManager : null;
-    const st = sm && typeof sm.getStatus === 'function' ? sm.getStatus() : { isConfigured: false, user: null };
-    const isSignedIn = st.isConfigured && !!st.user;
-    let msg = 'هل أنت متأكد من تصفير كافة بياناتك؟\n\nسيتم حذف:\n- تقدّم جميع الأقسام (' + CATEGORIES.length + ' قسماً)\n- السلسلة اليومية والإحصائيات بالكامل\n- بنك الكلمات المفضلة ⭐\n- جدولة المراجعة الذكية (SRS)\n- الهدف اليومي';
-    if(isSignedIn){
-      msg += '\n\nسيتم أيضاً حذف نسختك السحابية بالكامل لمنع استرجاع البيانات القديمة.';
-    } else {
-      msg += '\n\nإذا كانت لديك نسخة سحابية على جهاز آخر، فقد تعود بياناتك عند تسجيل الدخول والمزامنة مجدداً.';
-    }
-    if(confirm(msg)){
-      try {
-        const ok = await resetAllProgress();
-        if(ok === false) return;
-        showToast('تم تصفير جميع بيانات التقدم بنجاح 🔄');
-        render();
-      } catch(err){
-        const errMsg = 'فشل حذف البيانات من السحابة: ' + (err && err.message ? err.message : 'خطأ غير معروف');
-        showToast(errMsg);
-        if(typeof alert === 'function') alert(errMsg);
-        render();
-      }
-    }
+let greetingListenerAttached = false;
+function attachGreetingRefresh(){
+  if(greetingListenerAttached || typeof document === 'undefined') return;
+  greetingListenerAttached = true;
+  document.addEventListener('visibilitychange', () => {
+    if(document.visibilityState !== 'visible') return;
+    if(typeof view === 'undefined' || view.screen !== 'home' || onboardingActive()) return;
+    const el = document.getElementById('homeGreeting');
+    if(el) el.textContent = greetingForHour(new Date().getHours());
   });
 }
 
+function renderHome(){
+  const due = srsDuePool().length;
+  const mastered = computeMasteredCount();
+  const gems = gemInfo(mastered);
+  const streak = displayStreak();
+  const goalNow = getTodayCount();
+  const goalTarget = getDailyGoal();
+  const wod = wordOfDay();
+  const previewCats = ORDERED_CATEGORIES.slice(0, 3);
+  const wodFull = (wod && wod.cat.hasArticles && wod.word.a) ? (wod.word.a + ' ' + wod.word.n) : (wod ? wod.word.n : '');
+  const artWord = wod ? wod.word.a : '';
+  const artClass = artWord === 'der' ? 'art-der' : artWord === 'die' ? 'art-die' : artWord === 'das' ? 'art-das' : 'art-none';
+  const gemSlots = [0,1,2,3,4].map(i => gemSvgMarkup(i < gems.earned)).join('');
+
+  const heroHtml = due > 0
+    ? `<p class="hero-label">مستحقة اليوم</p>
+       <p class="hero-due"><span class="hero-num">${due}</span><span class="hero-unit">كلمة</span></p>`
+    : `<p class="hero-label">مستحقة اليوم</p>
+       <p class="hero-empty">لا شيء مستحق اليوم</p>`;
+
+  app.innerHTML = `
+    <section class="brand-band" aria-labelledby="homeTitle">
+      <div class="brand-stripe" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="band-top">
+        <span class="band-mark">${KANZ_MARK_SVG}</span>
+        <div class="band-chips">
+          <button type="button" class="band-chip band-chip-gold" id="homeStreakChip" aria-label="السلسلة اليومية">🔥 ${streak} ${streakUnit(streak)}</button>
+          <button type="button" class="band-chip band-chip-outline" id="homeGoalChip" aria-label="الهدف اليومي">${goalNow}/${goalTarget}</button>
+        </div>
+      </div>
+      <div class="band-main">
+        <div class="band-copy">
+          <p class="band-greeting" id="homeGreeting">${greetingForHour(new Date().getHours())}</p>
+          <h1 class="band-title" id="homeTitle">جاهز لتجمع كنزك اليوم؟</h1>
+        </div>
+        <div class="home-hero">
+          <div class="hero-copy">${heroHtml}</div>
+          <button type="button" class="hero-btn" id="heroStartBtn">${due > 0 ? 'ابدأ المراجعة' : 'اختر قسمًا'}</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="home-content">
+      <div class="home-grid">
+        <section class="home-card treasure-card" aria-labelledby="treasureTitle">
+          <h2 id="treasureTitle">كنزك</h2>
+          <div class="gems">${gemSlots}</div>
+          <p class="treasure-line"><span class="treasure-num">${mastered}</span> <span class="treasure-unit">كلمة</span></p>
+          <p class="treasure-next">${gems.complete ? 'أحسنت! جمعت كل الجواهر' : `باقٍ ${gems.remaining} للجوهرة التالية`}</p>
+          <div class="gem-bar" aria-hidden="true"><span style="width:${gems.pct}%"></span></div>
+          <p class="treasure-hint">${gems.earned} من 5 جواهر</p>
+        </section>
+
+        ${wod ? `<section class="home-card word-card" aria-labelledby="wordOfDayTitle">
+          <div class="word-head">
+            <span class="word-label" id="wordOfDayTitle">كلمة اليوم</span>
+            ${miniSpeak(wodFull)}
+          </div>
+          <p class="word-de"><span class="word-art ${artClass}">${escapeHtml(wod.word.a || '')}</span> ${escapeHtml(wod.word.n || '')}</p>
+          <p class="word-ar">${escapeHtml(wod.word.ar || '')}</p>
+          ${wod.word.s ? `<p class="word-sentence de" lang="de" dir="ltr">${escapeHtml(wod.word.s)}</p>` : ''}
+          ${wod.word.sar ? `<p class="word-sentence-ar">${escapeHtml(wod.word.sar)}</p>` : ''}
+        </section>` : ''}
+      </div>
+
+      <section class="sections-preview" aria-labelledby="homeSectionsTitle">
+        <div class="preview-head">
+          <h2 id="homeSectionsTitle">الأقسام</h2>
+          <a class="preview-link" href="#/sections" id="allSectionsLink">كل الأقسام</a>
+        </div>
+        <div class="preview-list">
+          ${previewCats.map(c => `<button type="button" class="preview-row" data-preview-cat="${escapeAttr(c.id)}"><span class="preview-name">${escapeHtml(c.ar)}</span><span class="preview-de de" lang="de" dir="ltr">${escapeHtml(c.de)}</span><span class="preview-count">${c.words.length} كلمة</span></button>`).join('')}
+        </div>
+      </section>
+    </div>
+  `;
+
+  const heroBtn = document.getElementById('heroStartBtn');
+  if(heroBtn) heroBtn.addEventListener('click', () => {
+    if(due > 0) go({ screen:'exercise', mode:'srsReview' });
+    else go({ screen:'sections' });
+  });
+  const streakChip = document.getElementById('homeStreakChip');
+  if(streakChip) streakChip.addEventListener('click', () => go({ screen:'progress' }));
+  const goalChip = document.getElementById('homeGoalChip');
+  if(goalChip) goalChip.addEventListener('click', () => go({ screen:'progress' }));
+  app.querySelectorAll('[data-preview-cat]').forEach(el => {
+    el.addEventListener('click', () => go({ screen:'modes', catId: el.getAttribute('data-preview-cat'), fromSearch:false }));
+  });
+  const allSections = document.getElementById('allSectionsLink');
+  if(allSections) allSections.addEventListener('click', (e) => {
+    e.preventDefault();
+    go({ screen:'sections' });
+  });
+
+  attachGreetingRefresh();
+  maybeShowSavePrompt();
+}
+
 /* ======================= SECTIONS (category list + search) ======================= */
+/* ======================= START FLOW (Phase B3) =======================
+   Only fresh installs (no existing data, flag unset) see this. Existing users
+   are detected by detectExistingUserData() and go straight to Home. */
+
+function finishOnboardingGoal(goal){
+  uiFlagSet(UI_ONBOARDED_KEY, true);
+  onboardingStep = null;
+  setDailyGoal(goal); // existing setter: same key/format as the Account screen
+}
+
+function renderOnboarding(){
+  if(onboardingStep === 'goal') renderOnboardingGoal();
+  else renderOnboardingWelcome();
+}
+
+function renderOnboardingWelcome(){
+  const hasAccount = syncConfigured();
+  app.innerHTML = `
+    <div class="onboarding onboarding-welcome">
+      <div class="onboarding-panel">
+        <div class="brand-stripe" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="onboarding-lockup-wrap">${kanzLockupMarkup('onboarding-lockup')}</div>
+      </div>
+      <div class="onboarding-actions">
+        <h1 class="onboarding-title">تعلّم الألمانية بالعربية، كلمة بعد كلمة.</h1>
+        <p class="onboarding-sub">لا حاجة لحساب. احفظ تقدمك لاحقًا.</p>
+        <button type="button" class="btn-primary" id="onboardingGuestBtn">ابدأ كضيف</button>
+        ${hasAccount ? `<button type="button" class="btn-secondary" id="onboardingAccountBtn">لدي حساب</button>` : ''}
+        <p class="onboarding-error" id="onboardingError" role="alert" hidden></p>
+      </div>
+    </div>`;
+
+  const guestBtn = document.getElementById('onboardingGuestBtn');
+  if(guestBtn){
+    guestBtn.addEventListener('click', () => {
+      onboardingStep = 'goal';
+      render();
+    });
+    guestBtn.focus();
+  }
+
+  const accountBtn = document.getElementById('onboardingAccountBtn');
+  if(accountBtn){
+    accountBtn.addEventListener('click', async () => {
+      const errorEl = document.getElementById('onboardingError');
+      if(errorEl) errorEl.hidden = true;
+      accountBtn.disabled = true;
+      const sm = window.syncManager;
+      try {
+        if(!sm || typeof sm.signIn !== 'function') throw new Error('المزامنة السحابية غير مهيأة بعد.');
+        const user = await sm.signIn();
+        if(user && detectExistingUserData()){
+          uiFlagSet(UI_ONBOARDED_KEY, true);
+          onboardingStep = null;
+          go({ screen:'home' });
+        } else if(user){
+          onboardingStep = 'goal';
+          render();
+        } else {
+          // Redirect-based sign-in leaves the page; on return the data (or the
+          // flag) decides whether the flow is skipped.
+          onboardingStep = null;
+          render();
+        }
+      } catch(err){
+        accountBtn.disabled = false;
+        if(errorEl){
+          errorEl.hidden = false;
+          errorEl.textContent = 'تعذر تسجيل الدخول: ' + (err && err.message ? err.message : 'خطأ غير معروف');
+        }
+      }
+    });
+  }
+}
+
+function renderOnboardingGoal(){
+  const options = [10, 20, 30, 50];
+  app.innerHTML = `
+    <div class="onboarding onboarding-goal">
+      <div class="onboarding-topbar">
+        <button type="button" class="onboarding-close" aria-hidden="true" tabindex="-1" hidden>✕</button>
+        <div class="onboarding-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="66" aria-label="تقدم الإعداد">
+          <span style="width:66%"></span>
+        </div>
+      </div>
+      <div class="goal-body">
+        <h1 class="onboarding-title">كم كلمة تريد أن تتعلم يوميًا؟</h1>
+        <p class="onboarding-sub">ابدأ بهدف تستطيع الالتزام به. تغيّره لاحقًا من حسابي.</p>
+        <div class="goal-options" role="radiogroup" aria-label="الهدف اليومي">
+          ${options.map(g => `<button type="button" role="radio" aria-checked="${g === 20}" class="goal-option${g === 20 ? ' selected' : ''}" data-goal="${g}"><span class="goal-num-big">${g}</span><span class="goal-cap">كلمة في اليوم</span></button>`).join('')}
+        </div>
+        <button type="button" class="btn-primary" id="onboardingGoalBtn">متابعة</button>
+      </div>
+    </div>`;
+
+  let chosen = 20;
+  const opts = Array.from(app.querySelectorAll('.goal-option'));
+  opts.forEach(btn => {
+    btn.addEventListener('click', () => {
+      chosen = parseInt(btn.getAttribute('data-goal'), 10) || 20;
+      opts.forEach(o => {
+        const on = o === btn;
+        o.classList.toggle('selected', on);
+        o.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+    });
+  });
+  const selected = app.querySelector('.goal-option.selected');
+  if(selected) selected.focus();
+
+  const continueBtn = document.getElementById('onboardingGoalBtn');
+  if(continueBtn) continueBtn.addEventListener('click', () => finishOnboardingGoal(chosen));
+}
+
+/* One-time, dismissible save-progress prompt (start-flow step 3). */
+let savePromptKeyHandler = null;
+
+function savePromptDismiss(){
+  uiFlagSet(UI_SAVE_PROMPT_KEY, true);
+  const overlay = document.getElementById('savePromptOverlay');
+  if(overlay) overlay.remove();
+  if(savePromptKeyHandler){
+    document.removeEventListener('keydown', savePromptKeyHandler);
+    savePromptKeyHandler = null;
+  }
+}
+
+function maybeShowSavePrompt(){
+  if(document.getElementById('savePromptOverlay')) return;
+  const sm = (typeof window !== 'undefined') ? window.syncManager : null;
+  const st = (sm && typeof sm.getStatus === 'function') ? sm.getStatus() : { isConfigured:false, user:null };
+  const eligible = savePromptEligible({
+    dismissed: uiFlagGet(UI_SAVE_PROMPT_KEY) === '1',
+    onboarded: uiFlagGet(UI_ONBOARDED_KEY) === '1',
+    answered: !!(typeof stats !== 'undefined' && stats && stats.totalAnswered > 0),
+    configured: !!(st && st.isConfigured),
+    signedIn: !!(st && st.user)
+  });
+  if(!eligible) return;
+
+  const overlay = document.createElement('div');
+  overlay.className = 'save-prompt-overlay';
+  overlay.id = 'savePromptOverlay';
+  overlay.innerHTML = `<div class="save-prompt" role="dialog" aria-modal="true" aria-labelledby="savePromptTitle" aria-describedby="savePromptDesc">
+    <h2 id="savePromptTitle">احفظ تقدمك</h2>
+    <p id="savePromptDesc">سجّل الدخول لتجد كلماتك وتقدمك على كل أجهزتك. لا نرسل لك أي رسائل.</p>
+    <p class="onboarding-error" id="savePromptError" role="alert" hidden></p>
+    <button type="button" class="btn-primary" id="savePromptSignIn">المتابعة باستخدام Google</button>
+    <button type="button" class="save-prompt-later" id="savePromptLater">ليس الآن</button>
+  </div>`;
+  document.body.appendChild(overlay);
+
+  const dialog = overlay.querySelector('.save-prompt');
+  const laterBtn = document.getElementById('savePromptLater');
+  const signInBtn = document.getElementById('savePromptSignIn');
+  const errorEl = document.getElementById('savePromptError');
+
+  const focusables = () => Array.from(dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el => !el.disabled);
+  if(laterBtn) laterBtn.focus();
+
+  savePromptKeyHandler = (e) => {
+    if(e.key === 'Escape'){
+      e.preventDefault();
+      savePromptDismiss();
+      return;
+    }
+    if(e.key !== 'Tab') return;
+    const f = focusables();
+    if(!f.length) return;
+    const first = f[0];
+    const last = f[f.length - 1];
+    if(e.shiftKey && document.activeElement === first){
+      e.preventDefault();
+      last.focus();
+    } else if(!e.shiftKey && document.activeElement === last){
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  document.addEventListener('keydown', savePromptKeyHandler);
+
+  if(laterBtn) laterBtn.addEventListener('click', savePromptDismiss);
+  overlay.addEventListener('click', (e) => { if(e.target === overlay) savePromptDismiss(); });
+  if(signInBtn){
+    signInBtn.addEventListener('click', async () => {
+      if(errorEl) errorEl.hidden = true;
+      signInBtn.disabled = true;
+      try {
+        if(!sm || typeof sm.signIn !== 'function') throw new Error('المزامنة السحابية غير مهيأة بعد.');
+        const user = await sm.signIn();
+        // A redirect-based sign-in returns null and navigates away; keep the
+        // prompt un-dismissed until the user actually comes back signed in.
+        if(user) savePromptDismiss();
+        else signInBtn.disabled = false;
+      } catch(err){
+        signInBtn.disabled = false;
+        if(errorEl){
+          errorEl.hidden = false;
+          errorEl.textContent = 'تعذر تسجيل الدخول: ' + (err && err.message ? err.message : 'خطأ غير معروف');
+        }
+      }
+    });
+  }
+}
+
 function renderSections(){
   const cards = ORDERED_CATEGORIES.map((c,i)=>{
     const color = PALETTE[i % PALETTE.length];
@@ -10021,10 +10287,38 @@ function renderStats(section){
     ['.stats-header', '.stat-streak-msg', '.stats-hero-grid', '.goal-selector-box', '.stats-section-title', '.stats-breakdown-list'].forEach(sel => {
       app.querySelectorAll(sel).forEach(el => el.remove());
     });
+    app.insertAdjacentHTML('beforeend', `<div class="account-danger"><button type="button" class="backbtn danger-btn" id="resetBtn">تصفير كل التقدّم</button></div>`);
   }
 
   const backBtn = document.getElementById('backBtn');
   if(backBtn) backBtn.addEventListener('click', ()=> goBack({screen:'home'}));
+  const resetBtn = document.getElementById('resetBtn');
+  if(resetBtn){
+    resetBtn.addEventListener('click', async ()=>{
+      const sm = typeof window !== 'undefined' ? window.syncManager : null;
+      const st = sm && typeof sm.getStatus === 'function' ? sm.getStatus() : { isConfigured: false, user: null };
+      const isSignedIn = st.isConfigured && !!st.user;
+      let msg = 'هل أنت متأكد من تصفير كافة بياناتك؟\n\nسيتم حذف:\n- تقدّم جميع الأقسام (' + CATEGORIES.length + ' قسماً)\n- السلسلة اليومية والإحصائيات بالكامل\n- بنك الكلمات المفضلة ⭐\n- جدولة المراجعة الذكية (SRS)\n- الهدف اليومي';
+      if(isSignedIn){
+        msg += '\n\nسيتم أيضاً حذف نسختك السحابية بالكامل لمنع استرجاع البيانات القديمة.';
+      } else {
+        msg += '\n\nإذا كانت لديك نسخة سحابية على جهاز آخر، فقد تعود بياناتك عند تسجيل الدخول والمزامنة مجدداً.';
+      }
+      if(confirm(msg)){
+        try {
+          const ok = await resetAllProgress();
+          if(ok === false) return;
+          showToast('تم تصفير جميع بيانات التقدم بنجاح 🔄');
+          render();
+        } catch(err){
+          const errMsg = 'فشل حذف البيانات من السحابة: ' + (err && err.message ? err.message : 'خطأ غير معروف');
+          showToast(errMsg);
+          if(typeof alert === 'function') alert(errMsg);
+          render();
+        }
+      }
+    });
+  }
   const disReminderBtn = document.getElementById('dismissBackupReminderBtn');
   if(disReminderBtn){
     disReminderBtn.addEventListener('click', ()=>{

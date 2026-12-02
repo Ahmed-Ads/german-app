@@ -49,6 +49,14 @@ test.describe('Cloudflare Pages Routing & Offline Resilience', () => {
       viewport: { width: 412, height: 915 },
       serviceWorkers: 'allow'
     });
+    // Phase B3: exercise routing/offline for an existing install (fresh installs
+    // open the start flow; that is covered by tests/home_onboarding.spec.js).
+    await context.addInitScript(() => {
+      try {
+        localStorage.setItem('kanz_ui_onboarded', '1');
+        localStorage.setItem('kanz_ui_save_prompt', '1');
+      } catch (e) {}
+    });
 
     const page = await context.newPage();
 
@@ -77,7 +85,8 @@ test.describe('Cloudflare Pages Routing & Offline Resilience', () => {
       return !!reg && !!navigator.serviceWorker.controller;
     }, { timeout: 15000 });
 
-    // Assert 40 category cards rendered on initial online load
+    // Phase B3: the 40 categories now live on the #/sections destination.
+    await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
     const initialCards = await page.locator('.cat-card[data-cat]').count();
     console.log(`[Phase 1] Initial category cards rendered: ${initialCards}`);
     expect(initialCards).toBe(40);
@@ -114,6 +123,8 @@ test.describe('Cloudflare Pages Routing & Offline Resilience', () => {
     // (c.1) Navigate to / offline in existing page
     console.log(`[Phase 3.1] Navigating to root (/) offline...`);
     await page.goto(serverUrl, { waitUntil: 'networkidle' });
+    await expect(page.locator('.brand-band')).toBeVisible();
+    await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
     const offlineRootCards = await page.locator('.cat-card[data-cat]').count();
     console.log(`[Phase 3.1] Offline root category cards count: ${offlineRootCards}`);
     expect(offlineRootCards).toBe(40);
@@ -122,6 +133,7 @@ test.describe('Cloudflare Pages Routing & Offline Resilience', () => {
     const indexUrl = new URL('index.html', serverUrl).href;
     console.log(`[Phase 3.2] Navigating to /index.html offline: ${indexUrl}...`);
     await page.goto(indexUrl, { waitUntil: 'networkidle' });
+    await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
     const offlineIndexCards = await page.locator('.cat-card[data-cat]').count();
     console.log(`[Phase 3.2] Offline /index.html category cards count: ${offlineIndexCards}`);
     expect(offlineIndexCards).toBe(40);
@@ -138,6 +150,7 @@ test.describe('Cloudflare Pages Routing & Offline Resilience', () => {
     freshPage.on('pageerror', err => freshPageErrors.push(err.message));
 
     await freshPage.goto(indexUrl, { waitUntil: 'networkidle' });
+    await freshPage.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
     const freshCards = await freshPage.locator('.cat-card[data-cat]').count();
     console.log(`[Phase 3.3] Fresh page offline cards count: ${freshCards}`);
     expect(freshCards).toBe(40);

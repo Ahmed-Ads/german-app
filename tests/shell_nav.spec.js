@@ -11,6 +11,17 @@ const { test, expect } = require('@playwright/test');
  */
 const APP_URL = process.env.APP_URL || 'http://localhost:8000/';
 
+// Phase B3: these tests describe the shell for an EXISTING install. A fresh
+// install now opens the start flow (covered by tests/home_onboarding.spec.js).
+async function seedExistingUser(context) {
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem('kanz_ui_onboarded', '1');
+      localStorage.setItem('kanz_ui_save_prompt', '1');
+    } catch (e) {}
+  });
+}
+
 function watch(page) {
   const problems = [];
   page.on('pageerror', e => problems.push('pageerror: ' + e.message));
@@ -22,6 +33,7 @@ function watch(page) {
 test.describe('Kanz app shell', () => {
   test('360px bottom bar: 5 destinations, aria-current, hash routing, Back', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 360, height: 740 }, serviceWorkers: 'block' });
+    await seedExistingUser(context);
     const page = await context.newPage();
     const problems = watch(page);
 
@@ -72,6 +84,7 @@ test.describe('Kanz app shell', () => {
 
   test('1280px sidebar at the start side, 248px, content beside it', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await seedExistingUser(context);
     const page = await context.newPage();
     const problems = watch(page);
     await page.goto(APP_URL, { waitUntil: 'load' });
@@ -104,6 +117,7 @@ test.describe('Kanz app shell', () => {
 
   test('focus mode hides the shell and keeps a visible back control', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 360, height: 740 }, serviceWorkers: 'block' });
+    await seedExistingUser(context);
     const page = await context.newPage();
     const problems = watch(page);
     await page.goto(APP_URL, { waitUntil: 'load' });

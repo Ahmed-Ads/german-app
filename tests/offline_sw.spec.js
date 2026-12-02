@@ -20,6 +20,15 @@ test.describe('PWA Offline & Service Worker Verification', () => {
       serviceWorkers: 'allow'
     });
 
+    // Phase B3: this test exercises an EXISTING install (the start flow is
+    // covered by tests/home_onboarding.spec.js).
+    await context.addInitScript(() => {
+      try {
+        localStorage.setItem('kanz_ui_onboarded', '1');
+        localStorage.setItem('kanz_ui_save_prompt', '1');
+      } catch (e) {}
+    });
+
     const page = await context.newPage();
 
     // Track requests and responses
@@ -98,6 +107,10 @@ test.describe('PWA Offline & Service Worker Verification', () => {
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.locator('#app')).toBeVisible();
 
+    // Phase B3: the full category grid lives on #/sections.
+    await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
+    await page.waitForSelector('.cat-card[data-cat]');
+
     const catCards = page.locator('.cat-card[data-cat]');
     const cardCount = await catCards.count();
     console.log(`Rendered category cards offline: ${cardCount}`);
@@ -158,6 +171,8 @@ test.describe('PWA Offline & Service Worker Verification', () => {
     const indexUrl = new URL('index.html', appUrl).href;
     await page.goto(indexUrl, { waitUntil: 'networkidle' });
     await expect(page.locator('#app')).toBeVisible();
+    await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
+    await page.waitForSelector('.cat-card[data-cat]');
 
     const directIndexCatCount = await page.locator('.cat-card[data-cat]').count();
     expect(directIndexCatCount).toBe(40);
