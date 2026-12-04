@@ -330,7 +330,8 @@ test.describe('Phase B4 content screens — approved brief', () => {
     await expect(page.locator('.screen-head-starred')).toBeVisible();
     await expect(page.locator('.wl-row-starred')).toHaveCount(1);
 
-    // Desktop: one white bordered card whose rows are four columns.
+    // Desktop: one white bordered card whose rows carry word / meaning /
+    // plural / example / actions (B5 restored plural + note rows).
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.evaluate(() => go({ screen: 'wordlist', catId: 'obst' }));
     const card = await page.locator('.wl-list').evaluate(el => {
@@ -341,7 +342,7 @@ test.describe('Phase B4 content screens — approved brief', () => {
     expect(card.border).toBe('1px');
     expect(card.radius).toBe('10px');
     const areas = await page.locator('.wl-row').first().evaluate(el => getComputedStyle(el).gridTemplateAreas);
-    expect(areas).toContain('word meaning example actions');
+    expect(areas).toContain('word meaning plural example actions');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     expect(problems).toEqual([]);
   });

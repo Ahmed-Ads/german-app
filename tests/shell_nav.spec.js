@@ -69,7 +69,7 @@ test.describe('Kanz app shell', () => {
 
     await page.locator('#appNav [data-nav="account"]').click();
     expect(await page.evaluate(() => location.hash)).toBe('#/account');
-    await expect(page.locator('.backup-box')).toBeVisible();
+    await expect(page.locator('.b5-account-row[data-account-sub="backup"]')).toBeVisible();
     await expect(page.locator('.stats-hero-grid')).toHaveCount(0);
 
     await page.goBack();

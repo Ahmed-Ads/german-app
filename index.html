@@ -9204,10 +9204,12 @@ let historyDepth = 0;
 
 /* ---------------- Hash routing (Phase B2 shell) ---------------- */
 const SHELL_HASH = { home:'#/home', sections:'#/sections', review:'#/review', progress:'#/progress', account:'#/account' };
+const ACCOUNT_SUBS = ['goal', 'voice', 'backup', 'sync', 'about'];
 
 function hashForView(v){
   if(!v) return '#/home';
   const s = v.screen;
+  if(s === 'account' && v.accountSub && ACCOUNT_SUBS.includes(v.accountSub)) return '#/account/' + v.accountSub;
   if(SHELL_HASH[s]) return SHELL_HASH[s];
   if(s === 'stats') return '#/progress';
   if(s === 'modes' && v.catId) return '#/sections/' + v.catId;
@@ -9237,7 +9239,10 @@ function viewFromHash(hash){
     return Object.assign(base, { screen:'review' });
   }
   if(parts[0] === 'progress' || parts[0] === 'stats') return Object.assign(base, { screen:'progress' });
-  if(parts[0] === 'account') return Object.assign(base, { screen:'account' });
+  if(parts[0] === 'account'){
+    if(parts[1] && ACCOUNT_SUBS.includes(parts[1])) return Object.assign(base, { screen:'account', accountSub:parts[1] });
+    return Object.assign(base, { screen:'account' });
+  }
   if(parts[0] === 'train' && parts[1]){
     if(parts[2] === 'flashcards') return Object.assign(base, { screen:'flashcards', catId:parts[1] });
     if(parts[2]) return Object.assign(base, { screen:'exercise', catId:parts[1], mode:parts[2] });
@@ -9273,13 +9278,14 @@ function renderShell(){
 }
 
 function cloneView(v){
-  if(!v) return { screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false };
+  if(!v) return { screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false, accountSub:null };
   return {
     screen: v.screen || 'home',
     catId: v.catId !== undefined ? v.catId : null,
     mode: v.mode !== undefined ? v.mode : null,
     highlightIdx: v.highlightIdx !== undefined ? v.highlightIdx : null,
-    fromSearch: !!v.fromSearch
+    fromSearch: !!v.fromSearch,
+    accountSub: (v.accountSub && ['goal', 'voice', 'backup', 'sync', 'about'].includes(v.accountSub)) ? v.accountSub : null
   };
 }
 
@@ -9289,7 +9295,8 @@ function isSameView(a, b){
          a.catId === b.catId &&
          a.mode === b.mode &&
          a.highlightIdx === b.highlightIdx &&
-         !!a.fromSearch === !!b.fromSearch;
+         !!a.fromSearch === !!b.fromSearch &&
+         (a.accountSub || null) === (b.accountSub || null);
 }
 
 let pendingRefresh = false;
@@ -9323,6 +9330,9 @@ function go(v, opts){
   const currentScreen = view && view.screen;
   const nextView = Object.assign({}, view, v);
   const nextScreen = nextView && nextView.screen;
+  if(nextScreen !== 'account' || v.accountSub === undefined){
+    nextView.accountSub = null;
+  }
 
   // Checkpoint flush: when leaving exercise or flashcards to any other screen
   if ((currentScreen === 'exercise' || currentScreen === 'flashcards') && nextScreen !== currentScreen) {
@@ -10122,68 +10132,44 @@ function triggerSyncBundleOnStatsOpen(){
   }
 }
 
-function renderStats(section){
-  triggerSyncBundleOnStatsOpen();
-  const streak = displayStreak();
-  const longest = stats.longest || stats.current || 0;
-  const masteredCount = computeMasteredCount();
-  const totalWords = CATEGORIES.reduce((sum, c) => sum + c.words.length, 0);
-  const masteredPct = Math.round((masteredCount / totalWords) * 100);
-  const totalAnswered = stats.totalAnswered || 0;
-  const totalCorrect = stats.totalCorrect || 0;
-  const accuracy = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
-  const poolCount = learnedPool().length;
-  const studiedToday = stats.lastDate === todayStr();
+/* ======================= PHASE B5: PROGRESS & ACCOUNT ======================= */
+/* A word is "mastered" under the same rule the app has always used. */
+function wordIsMastered(cat, w){
+  const catProg = progress[cat.id];
+  if(!catProg || !w || !w.id) return false;
+  const modes = cat.hasArticles ? ['mcq','written','article'] : ['mcq','written'];
+  return modes.every(m => catProg[m] && ((catProg[m].counts && catProg[m].counts[w.id]) || 0) >= threshFor(m));
+}
 
-  // Breakdown per category
-  const breakdownRows = ORDERED_CATEGORIES.map((c, i) => {
-    const color = PALETTE[i % PALETTE.length];
-    const catProg = progress[c.id];
-    let catMastered = 0;
-    const modes = c.hasArticles ? ['mcq','written','article'] : ['mcq','written'];
-    if(catProg){
-      for(let wIdx=0; wIdx<c.words.length; wIdx++){
-        const w = c.words[wIdx];
-        const allDone = modes.every(m => catProg[m] && ((w && w.id && catProg[m].counts && catProg[m].counts[w.id]) || 0) >= threshFor(m));
-        if(allDone) catMastered++;
-      }
-    }
-    const catPct = Math.round((catMastered / c.words.length) * 100);
+/* Derived on render from progress + categories only; nothing is stored. */
+function computeArticleMastery(){
+  const out = { der:{done:0,total:0}, die:{done:0,total:0}, das:{done:0,total:0} };
+  CATEGORIES.forEach(cat=>{
+    if(!cat.hasArticles) return;
+    cat.words.forEach(w=>{
+      if(!w || (w.a !== 'der' && w.a !== 'die' && w.a !== 'das')) return;
+      out[w.a].total++;
+      if(wordIsMastered(cat, w)) out[w.a].done++;
+    });
+  });
+  return out;
+}
 
-    return `
-    <div class="stat-cat-row" data-cat="${c.id}">
-      <div class="stat-cat-info">
-        <div class="stat-cat-name">
-          <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};"></span>
-          <span>${c.ar}</span>
-          <span class="de" lang="de" dir="ltr" style="font-size:12.5px;color:var(--color-text-secondary);">${c.de}</span>
-        </div>
-        <div class="stat-cat-sub">${catMastered} من ${c.words.length} كلمة متقنة</div>
-      </div>
-      <div class="stat-cat-bar-wrap">
-        <span class="stat-cat-pct">${catPct}%</span>
-        <div class="stat-cat-bar">
-          <div class="stat-cat-bar-fill" style="width:${catPct}%;background:var(--color-text);"></div>
-        </div>
-      </div>
-    </div>`;
-  }).join('');
-
-  // Voice selection UI data
-  let voiceOptionsHtml = '';
-  let voiceStatusText = '';
+function voiceUiData(){
+  let optionsHtml = '<option value="">لا تتوفر أصوات ألمانية مثبتة في المتصفح حالياً</option>';
+  let statusText = 'يتم استخدام إعداد الصوت التلقائي للنظام';
+  let currentName = 'تلقائي';
   if (typeof window !== 'undefined' && window.voiceManager) {
     window.voiceManager.update();
-    const vCandidates = window.voiceManager.getCandidates();
+    const candidates = window.voiceManager.getCandidates();
     const curVoice = window.voiceManager.getVoice();
     const saved = window.voiceManager.getSavedChoice();
     const isMaleActive = window.voiceManager.isMale();
-
-    if (vCandidates.length === 0) {
-      voiceOptionsHtml = '<option value="">لا تتوفر أصوات ألمانية مثبتة في المتصفح حالياً</option>';
-      voiceStatusText = 'يتم استخدام إعداد الصوت التلقائي للنظام';
+    if (candidates.length === 0) {
+      optionsHtml = '<option value="">لا تتوفر أصوات ألمانية مثبتة في المتصفح حالياً</option>';
+      statusText = 'يتم استخدام إعداد الصوت التلقائي للنظام';
     } else {
-      voiceOptionsHtml = vCandidates.map(v => {
+      optionsHtml = candidates.map(v => {
         const val = v.voiceURI || v.name;
         const isSel = (saved && (v.voiceURI === saved || v.name === saved)) ||
                       (!saved && curVoice && (v.voiceURI === curVoice.voiceURI || v.name === curVoice.name));
@@ -10191,143 +10177,92 @@ function renderStats(section){
         const label = `${v.name} (${v.lang})${male ? ' [رجالي ♂]' : ''}`;
         return `<option value="${escapeAttr(val)}" ${isSel ? 'selected' : ''}>${escapeHtml(label)}</option>`;
       }).join('');
-
-      voiceStatusText = curVoice 
+      statusText = curVoice
         ? `الصوت النشط: ${escapeHtml(curVoice.name)} (${isMaleActive ? 'رجالي معتمد ♂' : 'صوت بديل'})`
         : 'الصوت النشط: الصوت الافتراضي للمتصفح';
+      if (curVoice && curVoice.name) currentName = curVoice.name;
     }
   }
+  return { optionsHtml, statusText, currentName };
+}
 
+function goalChooserHtml(){
+  return `
+    <div class="goal-btns b5-goal-list">
+      ${[10, 20, 30, 50].map(g => `
+        <button class="goal-sel-btn ${getDailyGoal()===g ? 'active' : ''}" data-action="set-daily-goal" data-goal="${g}" aria-pressed="${getDailyGoal()===g ? 'true' : 'false'}">${g} كلمة</button>
+      `).join('')}
+    </div>`;
+}
+
+function backupBoxHtml(){
   const lastBackupIso = getLastBackupDate();
   const lastBackupDisplay = lastBackupIso ? new Date(lastBackupIso).toLocaleDateString('ar-EG', { year:'numeric', month:'short', day:'numeric' }) : 'لم يتم التصدير بعد';
   const showBackupBanner = shouldShowBackupReminder();
-
-  app.innerHTML = `
-    ${section ? headerHtml(false) : headerHtml(true, 'رجوع للرئيسية')}
-    <div class="stats-header">
-      <h2>📊 إحصائيات التعلّم</h2>
-      <p>نظرة شاملة على تقدمك والتزامك اليومي بالألمانية</p>
-    </div>
-
-    ${studiedToday 
-      ? `<div class="stat-streak-msg">🔥 أحسنت! أكملت دراستك اليوم وحافظت على استمرارية سلسلتك.</div>`
-      : streak > 0 
-        ? `<div class="stat-streak-msg" style="background:var(--color-gold-tint);border-color:var(--color-gold);">⚡ تدرّب اليوم للحفاظ على سلسلتك المستمرة (${streak} ${streakUnit(streak)})!</div>`
-        : `<div class="stat-streak-msg" style="background:var(--color-subtle);border-color:var(--color-hairline);">🚀 ابدأ تدريبك اليوم لتسجيل أول يوم في سلسلتك اليومية!</div>`
-    }
-
-    <div class="stats-hero-grid">
-      <div class="stat-card">
-        <div class="stat-card-top">
-          <span class="stat-card-icon">🔥</span>
-          <span class="stat-card-tag">${streak > 0 ? 'نشطة' : 'غير نشطة'}</span>
-        </div>
-        <div class="stat-val" style="color:var(--color-text);">${streak} <span style="font-size:16px;color:var(--color-text);">${streakUnit(streak)}</span></div>
-        <div class="stat-lbl">السلسلة اليومية الحالية</div>
-        <div class="stat-sub">أطول سلسلة سابقة: <b>${longest}</b> يوم</div>
-      </div>
-
-      <div class="stat-card">
-        <div class="stat-card-top">
-          <span class="stat-card-icon">🌟</span>
-          <span class="stat-card-tag">${masteredPct}% إتقان</span>
-        </div>
-        <div class="stat-val" style="color:var(--color-correct);">${masteredCount} <span style="font-size:16px;color:var(--color-text-secondary);">/ ${totalWords}</span></div>
-        <div class="stat-lbl">الكلمات المتقنة كليًا</div>
-        <div class="stat-sub">أتقنت في جميع الأوضاع المطلوبة</div>
-      </div>
-
-      <div class="stat-card">
-        <div class="stat-card-top">
-          <span class="stat-card-icon">🎯</span>
-          <span class="stat-card-tag">${accuracy}% دقة</span>
-        </div>
-        <div class="stat-val" style="color:var(--color-text);">${accuracy}%</div>
-        <div class="stat-lbl">نسبة الدقة الكلية</div>
-        <div class="stat-sub">${totalCorrect} إجابة صحيحة من أصل ${totalAnswered} سؤال</div>
-      </div>
-
-      <div class="stat-card">
-        <div class="stat-card-top">
-          <span class="stat-card-icon">📖</span>
-          <span class="stat-card-tag">${poolCount} كلمة</span>
-        </div>
-        <div class="stat-val" style="color:var(--color-text);">${poolCount}</div>
-        <div class="stat-lbl">كلمات بدأتها</div>
-        <div class="stat-sub">كلمات تمت الإجابة عليها بنجاح في أي وضع</div>
-      </div>
-    </div>
-
-    <!-- Daily Goal Selector -->
-    <div class="goal-selector-box">
-      <div style="font-weight:700;font-size:15px;margin-bottom:4px;">🎯 تحديد الهدف اليومي</div>
-      <div style="font-size:12.5px;color:var(--color-text-secondary);">اختر عدد الكلمات التي ترغب في إتقانها كل يوم:</div>
-      <div class="goal-btns">
-        ${[10, 20, 30, 50].map(g => `
-          <button class="goal-sel-btn ${getDailyGoal()===g ? 'active' : ''}" data-action="set-daily-goal" data-goal="${g}">${g} كلمة</button>
-        `).join('')}
-      </div>
-    </div>
-
+  return `
     ${showBackupBanner ? `
-      <div class="backup-reminder-banner" id="backupReminderBanner" style="background:var(--color-gold-tint);border:1px solid var(--color-gold);color:var(--color-gold-text);padding:10px 14px;border-radius:8px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;">
+      <div class="backup-reminder-banner" id="backupReminderBanner">
         <span>⚠️ تذكير: لم تقم بتصدير نسخة احتياطية لتقدمك منذ أكثر من 14 يومًا. يُنصح بتحميل نسخة لحفظ تقدمك.</span>
-        <button type="button" id="dismissBackupReminderBtn" style="background:transparent;border:none;cursor:pointer;font-size:16px;color:var(--color-gold-text);padding:4px;" aria-label="تذكيري لاحقًا">✕</button>
+        <button type="button" id="dismissBackupReminderBtn" aria-label="تذكيري لاحقًا">✕</button>
       </div>
     ` : ''}
-
-    <!-- Backup & Restore Box -->
     <div class="backup-box">
-      <div style="font-weight:700;font-size:15px;margin-bottom:4px;">💾 النسخ الاحتياطي ونقل التقدّم</div>
-      <div style="font-size:12.5px;color:var(--color-text-secondary);">احفظ بيانات تقدمك وسلسلتك في ملف خارجي لنقله إلى جهاز آخر أو استعادته لاحقاً:</div>
+      <div class="b5-box-title">💾 النسخ الاحتياطي ونقل التقدّم</div>
+      <p class="b5-muted">احفظ بيانات تقدمك وسلسلتك في ملف خارجي لنقله إلى جهاز آخر أو استعادته لاحقاً:</p>
       <div class="backup-actions">
         <button class="backup-btn" id="exportBtnStats">📥 تصدير نسخة احتياطية (JSON)</button>
         <button class="backup-btn" id="importBtnStats">📤 استعادة نسخة سابقة (JSON)</button>
       </div>
-      <div style="font-size:12px;color:var(--color-text-secondary);margin-top:10px;line-height:1.6;border-top:1px dashed var(--color-hairline);padding-top:8px;">
+      <div class="b5-box-note">
         <div>🔒 حماية التخزين الدائم: ${isStoragePersisted ? 'ممنوحة من المتصفح ✅' : 'غير مضمونة (طلب اختياري للمتصفح، وخاصة في Safari إن لم يكن التطبيق مثبتًا)'}</div>
         <div>📅 آخر تصدير للنسخة الاحتياطية: ${lastBackupDisplay}</div>
       </div>
-    </div>
+    </div>`;
+}
 
-    <!-- Cloud Sync Box -->
-    ${renderSyncBoxHtml()}
+function syncStatusValue(st){
+  if(!st || !st.isConfigured) return 'غير مفعّلة';
+  return st.user ? 'مفعّلة' : 'غير متصلة';
+}
 
-    <!-- Voice Picker Box -->
-    <div class="voice-box">
-      <div style="font-weight:700;font-size:15px;margin-bottom:4px;">🔊 إعدادات الصوت (نطق المفردات)</div>
-      <div style="font-size:12.5px;color:var(--color-text-secondary);margin-bottom:8px;">تفضيل الصوت الألماني الرجالي تلقائياً مع إمكانية اختيار الصوت المناسب لجهازك:</div>
-      <div class="voice-controls">
-        <select class="voice-select" id="voiceSelect" aria-label="اختيار الصوت الألماني" data-action="change-voice">
-          ${voiceOptionsHtml}
-        </select>
-        <button class="voice-test-btn" id="voiceTestBtn" data-action="test-voice" type="button" aria-label="تجربة الصوت">🔊 تجربة الصوت</button>
-      </div>
-      <div id="voiceStatusMsg" style="font-size:12px;color:var(--color-text-secondary);margin-top:8px;">${voiceStatusText}</div>
-    </div>
-
-    <h3 class="stats-section-title">📂 تفاصيل الإتقان حسب الأقسام (${CATEGORIES.length} قسمًا)</h3>
-    <div class="stats-breakdown-list">
-      ${breakdownRows}
-    </div>
-  `;
-
-  /* Phase B2: the same screen feeds two shell destinations.
-     progress = stats + goal + per-category mastery; account = backup + sync + voice. */
-  if(section === 'progress'){
-    ['#backupReminderBanner', '.backup-box', '.sync-box', '.voice-box'].forEach(sel => {
-      const el = app.querySelector(sel);
-      if(el) el.remove();
-    });
-  } else if(section === 'account'){
-    ['.stats-header', '.stat-streak-msg', '.stats-hero-grid', '.goal-selector-box', '.stats-section-title', '.stats-breakdown-list'].forEach(sel => {
-      app.querySelectorAll(sel).forEach(el => el.remove());
-    });
-    app.insertAdjacentHTML('beforeend', `<div class="account-danger"><button type="button" class="backbtn danger-btn" id="resetBtn">تصفير كل التقدّم</button></div>`);
+function syncCardHtml(st){
+  if(!st || !st.isConfigured) return '';
+  if(!st.user){
+    return `
+      <div class="b5-sync-card">
+        <h3 class="b5-sync-title">تتعلم كضيف</h3>
+        <p class="b5-sync-text">تقدمك محفوظ على هذا الجهاز فقط. احفظه لتجده على كل أجهزتك.</p>
+        <button type="button" class="b5-primary" id="syncSignInBtn" data-action="sync-signin">احفظ تقدمك</button>
+      </div>`;
   }
+  const userLabel = st.user.displayName || st.user.email || st.user.uid || '';
+  const userEmail = st.user.email && st.user.email !== userLabel ? st.user.email : '';
+  const lastTimeStr = st.lastSyncTime
+    ? new Date(st.lastSyncTime).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+    : 'لم تتم بعد';
+  return `
+    <div class="b5-sync-card">
+      <div class="b5-sync-user">${escapeHtml(userLabel)}</div>
+      ${userEmail ? `<div class="b5-sync-email">${escapeHtml(userEmail)}</div>` : ''}
+      <div class="b5-sync-time">آخر مزامنة: ${escapeHtml(lastTimeStr)}</div>
+      <div class="b5-sync-actions">
+        <button type="button" class="b5-primary" id="syncNowBtn" data-action="sync-now">مزامنة الآن</button>
+        <button type="button" class="b5-secondary" id="syncSignOutBtn" data-action="sync-signout">تسجيل الخروج</button>
+      </div>
+    </div>`;
+}
 
+function attachBackBtn(fallback){
   const backBtn = document.getElementById('backBtn');
-  if(backBtn) backBtn.addEventListener('click', ()=> goBack({screen:'home'}));
+  // Account sub-screens always return to the Account overview, even when they
+  // were reached from another sub-screen or opened directly by a deep link.
+  if(backBtn) backBtn.addEventListener('click', ()=> {
+    const target = Object.assign({ screen:'account' }, fallback || {}, { accountSub:null });
+    go(target, { replace:true });
+  });
+}
+
+function attachAccountControls(){
   const resetBtn = document.getElementById('resetBtn');
   if(resetBtn){
     resetBtn.addEventListener('click', async ()=>{
@@ -10371,7 +10306,7 @@ function renderStats(section){
     el.addEventListener('click', ()=> go({screen:'modes', catId: el.dataset.cat}));
   });
   const expBtn = document.getElementById('exportBtnStats');
-  if(expBtn) expBtn.addEventListener('click', exportBackup);
+  if(expBtn) expBtn.addEventListener('click', () => exportBackup());
   const impBtn = document.getElementById('importBtnStats');
   if(impBtn) impBtn.addEventListener('click', triggerImportBackup);
 
@@ -10470,6 +10405,221 @@ function renderStats(section){
   }
 }
 
+function renderProgress(){
+  triggerSyncBundleOnStatsOpen();
+  const streak = displayStreak();
+  const longest = stats.longest || stats.current || 0;
+  const masteredCount = computeMasteredCount();
+  const totalWords = CATEGORIES.reduce((sum, c) => sum + c.words.length, 0);
+  const masteredPct = totalWords ? Math.round((masteredCount / totalWords) * 100) : 0;
+  const totalAnswered = stats.totalAnswered || 0;
+  const totalCorrect = stats.totalCorrect || 0;
+  const accuracy = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
+  const todayCount = getTodayCount();
+  const articles = computeArticleMastery();
+
+  const breakdownRows = ORDERED_CATEGORIES.map((c) => {
+    let catMastered = 0;
+    c.words.forEach(w => { if(wordIsMastered(c, w)) catMastered++; });
+    const catPct = c.words.length ? Math.round((catMastered / c.words.length) * 100) : 0;
+    return `
+    <div class="stat-cat-row" data-cat="${c.id}">
+      <div class="stat-cat-info">
+        <div class="stat-cat-name">
+          <span>${c.ar}</span>
+          <span class="de b5-cat-de" lang="de" dir="ltr">${c.de}</span>
+        </div>
+        <div class="stat-cat-sub">${catMastered} من ${c.words.length} كلمة متقنة</div>
+      </div>
+      <div class="stat-cat-bar-wrap">
+        <span class="stat-cat-pct">${catPct}%</span>
+        <div class="stat-cat-bar">
+          <div class="stat-cat-bar-fill" style="width:${catPct}%"></div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const articleRows = ['der','die','das'].map(a => {
+    const rec = articles[a];
+    const pct = rec.total ? Math.round((rec.done / rec.total) * 100) : 0;
+    return `
+      <div class="b5-article-row">
+        <span class="b5-article-label art-${a}">${a}</span>
+        <div class="b5-article-bar"><div class="b5-article-fill" style="width:${pct}%"></div></div>
+        <span class="b5-article-pct">${pct}%</span>
+      </div>`;
+  }).join('');
+
+  app.innerHTML = `
+    ${headerHtml(false)}
+    <div class="screen-head b5-head">
+      <h2>تقدّمي</h2>
+    </div>
+
+    <div class="b5-streak-chip b5-mobile-only">🔥 ${streak} ${streakUnit(streak)}</div>
+    <div class="b5-best b5-mobile-only">أفضل سلسلة: ${longest} يوم</div>
+
+    <div class="b5-mastered-hero b5-mobile-only">
+      <div class="b5-mastered-line">
+        <span class="b5-mastered-num">${masteredCount}</span>
+        <span class="b5-mastered-sub">/ ${totalWords} كلمة متقنة</span>
+      </div>
+      <div class="b5-bar"><div class="b5-bar-fill" style="width:${masteredPct}%"></div></div>
+    </div>
+
+    <div class="b5-stats2 stats-hero-grid b5-mobile-only">
+      <div class="b5-stat">
+        <div class="b5-stat-num">${accuracy}%</div>
+        <div class="b5-stat-label">نسبة الإجابات الصحيحة</div>
+        <div class="b5-stat-sub">من ${totalAnswered} إجابة</div>
+      </div>
+      <div class="b5-stat">
+        <div class="b5-stat-num">${todayCount}</div>
+        <div class="b5-stat-label">كلمات اليوم</div>
+      </div>
+    </div>
+
+    <div class="b5-stat-grid b5-desktop-only">
+      <div class="b5-stat-card">
+        <div class="b5-stat-num">${masteredCount}</div>
+        <div class="b5-stat-label">كلمة متقنة</div>
+      </div>
+      <div class="b5-stat-card">
+        <div class="b5-stat-num">${accuracy}%</div>
+        <div class="b5-stat-label">نسبة الإجابات الصحيحة</div>
+        <div class="b5-stat-sub">من ${totalAnswered} إجابة</div>
+      </div>
+      <div class="b5-stat-card">
+        <div class="b5-stat-num">${todayCount}</div>
+        <div class="b5-stat-label">كلمات اليوم</div>
+      </div>
+      <div class="b5-stat-card">
+        <div class="b5-stat-num">${streak}</div>
+        <div class="b5-stat-label">السلسلة اليومية</div>
+        <div class="b5-stat-sub">أفضل: ${longest} يوم</div>
+      </div>
+    </div>
+
+    <div class="b5-progress-grid">
+      <section class="b5-card b5-article-card">
+        <h3 class="b5-card-title">الإتقان حسب النوع</h3>
+        <div class="b5-article-list">${articleRows}</div>
+      </section>
+      <section class="b5-card b5-cat-card">
+        <h3 class="b5-card-title">تفاصيل الإتقان حسب الأقسام</h3>
+        <div class="b5-cat-list">${breakdownRows}</div>
+      </section>
+    </div>
+
+    <section class="b5-goal-section">
+      <h3 class="b5-card-title">الهدف اليومي</h3>
+      <p class="b5-muted">كم كلمة تريد أن تتعلمها يومياً؟ اختر هدفاً يناسب وقتك:</p>
+      ${goalChooserHtml()}
+    </section>
+  `;
+
+  app.querySelectorAll('.stat-cat-row[data-cat]').forEach(el => {
+    el.addEventListener('click', ()=> go({screen:'modes', catId: el.dataset.cat}));
+  });
+}
+
+function accountRow(sub, label, value){
+  return `
+    <button type="button" class="b5-account-row" data-account-sub="${sub}">
+      <span class="b5-row-label">${label}</span>
+      <span class="b5-row-value">${value}<span class="b5-chevron" aria-hidden="true">‹</span></span>
+    </button>`;
+}
+
+function renderAccount(sub){
+  triggerSyncBundleOnStatsOpen();
+  if(sub) return renderAccountSub(sub);
+
+  const sm = typeof window !== 'undefined' ? window.syncManager : null;
+  const st = sm ? sm.getStatus() : { state:'UNCONFIGURED', isConfigured:false, user:null };
+  const voice = voiceUiData();
+  const card = syncCardHtml(st);
+
+  app.innerHTML = `
+    ${headerHtml(false)}
+    <div class="screen-head b5-head">
+      <h2>حسابي</h2>
+    </div>
+    <div class="b5-account-grid${card ? '' : ' no-sync'}">
+      <div class="b5-account-sync">${card}</div>
+      <div class="b5-settings-card">
+        ${accountRow('goal', 'الهدف اليومي', `${getDailyGoal()} كلمة`)}
+        ${accountRow('voice', 'صوت النطق', escapeHtml(voice.currentName))}
+        ${accountRow('backup', 'نسخة احتياطية', 'تصدير / استيراد')}
+        ${accountRow('sync', 'المزامنة', syncStatusValue(st))}
+        ${accountRow('about', 'عن التطبيق', 'Kanz')}
+        <div class="b5-reset-wrap">
+          <button type="button" class="b5-reset-btn" id="resetBtn">إعادة ضبط التقدم</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  app.querySelectorAll('.b5-account-row[data-account-sub]').forEach(el => {
+    el.addEventListener('click', ()=> go({screen:'account', accountSub: el.dataset.accountSub}));
+  });
+  attachAccountControls();
+}
+
+function renderAccountSub(sub){
+  const titles = {
+    goal: 'الهدف اليومي',
+    voice: 'صوت النطق',
+    backup: 'نسخة احتياطية',
+    sync: 'المزامنة',
+    about: 'عن التطبيق'
+  };
+  if(!titles[sub]) return renderAccount(null);
+  const voice = voiceUiData();
+
+  let content = '';
+  if(sub === 'goal'){
+    content = `
+      <p class="b5-muted">كم كلمة تريد أن تتعلمها يومياً؟ اختر هدفاً يناسب وقتك:</p>
+      ${goalChooserHtml()}`;
+  } else if(sub === 'voice'){
+    content = `
+      <div class="voice-box">
+        <div class="b5-box-title">🔊 إعدادات الصوت (نطق المفردات)</div>
+        <p class="b5-muted">تفضيل الصوت الألماني الرجالي تلقائياً مع إمكانية اختيار الصوت المناسب لجهازك:</p>
+        <div class="voice-controls">
+          <select class="voice-select" id="voiceSelect" aria-label="اختيار الصوت الألماني" data-action="change-voice">
+            ${voice.optionsHtml}
+          </select>
+          <button class="voice-test-btn" id="voiceTestBtn" data-action="test-voice" type="button" aria-label="تجربة الصوت">🔊 تجربة الصوت</button>
+        </div>
+        <div id="voiceStatusMsg" class="b5-voice-status">${voice.statusText}</div>
+      </div>`;
+  } else if(sub === 'backup'){
+    content = backupBoxHtml();
+  } else if(sub === 'sync'){
+    content = renderSyncBoxHtml();
+  } else if(sub === 'about'){
+    content = `<p class="b5-about-name">Kanz</p>`;
+  }
+
+  app.innerHTML = `
+    ${headerHtml(true, 'رجوع')}
+    <div class="screen-head b5-head">
+      <h2>${titles[sub]}</h2>
+    </div>
+    <div class="b5-sub">${content}</div>
+  `;
+
+  attachBackBtn({screen:'account'});
+  attachAccountControls();
+}
+
+function renderStats(section){
+  if(section === 'account') return renderAccount(view.accountSub || null);
+  return renderProgress();
+}
 function renderModes(){
   const cat = CATEGORIES.find(c=>c.id===view.catId);
   const mcqPct = categoryProgressPct(cat.id,'mcq');
@@ -10534,12 +10684,20 @@ function renderWordList(){
     const artHtml = cat.hasArticles && w.a
       ? `<span class="wl-art art-${w.a}">${w.a}</span> ` : '';
     const starred = isStarred(cat.id, i);
+    const pluralHtml = w.pl
+      ? `<span class="wl-plural"><span class="wl-plural-label">الجمع:</span> <span class="de wl-plural-de" lang="de" dir="ltr">${escapeHtml(w.pl)}</span></span>`
+      : '';
+    const noteHtml = w.note
+      ? `<div class="wl-note" dir="auto">ملاحظة: ${escapeHtml(w.note)}</div>`
+      : '';
     return `
     ${divider}
     <div class="wl-row ${isTarget ? 'wl-highlight-pulse' : ''} ${starred ? 'wl-row-starred' : ''}" id="wl-row-${i}">
       <span class="wl-word"><span class="de wl-de" lang="de" dir="ltr">${artHtml}${escapeHtml(w.n)}</span></span>
       <span class="wl-ar">${escapeHtml(w.ar)}</span>
-      ${w.s ? `<div class="wl-example de" lang="de" dir="ltr">${escapeHtml(w.s)} ${miniSpeak(w.s)}</div>` : ''}
+      ${pluralHtml}
+      ${w.s ? `<div class="wl-example de" lang="de" dir="ltr">${escapeHtml(w.s)} ${miniSpeak(w.s)}${w.sar ? `<span class="wl-sentence-ar" dir="rtl">${escapeHtml(w.sar)}</span>` : ''}</div>` : ''}
+      ${noteHtml}
       <div class="wl-actions">
         <button class="wl-speak" data-text="${escapeAttr(text)}">
           <svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3z"/><path d="M16 8.5a4.5 4.5 0 010 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>

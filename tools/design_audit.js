@@ -217,6 +217,8 @@ const PAIRS = [
   ['--color-wrong', '--color-surface', 'normal', 'wrong text on card'],
   ['--color-border-strong', '--color-surface', 'ui', 'control border on card'],
   ['--color-border-strong', '--color-bg', 'ui', 'control border on page'],
+  ['--color-focus', '--color-surface', 'ui', 'B5 focus ring on card'],
+  ['--color-focus', '--color-bg', 'ui', 'B5 focus ring on page'],
   ['--color-gold', '--color-surface', 'ui', 'star icon (decorative, shape also differs)']
 ];
 

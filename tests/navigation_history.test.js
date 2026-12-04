@@ -128,7 +128,7 @@ describe('I1: Navigation & History Integration', () => {
 
   it('initializes with replaceState at depth 0 and SAME URL', () => {
     expect(mockHistory.replaceState).toHaveBeenCalledWith(
-      { view: { screen: 'home', catId: null, mode: null, highlightIdx: null, fromSearch: false }, depth: 0 },
+      { view: { screen: 'home', catId: null, mode: null, highlightIdx: null, fromSearch: false, accountSub: null }, depth: 0 },
       ''
     );
     expect(mockHistory.state.depth).toBe(0);
@@ -142,7 +142,7 @@ describe('I1: Navigation & History Integration', () => {
     env.go({ screen: 'modes', catId: 'essen' });
     expect(mockHistory.pushState).toHaveBeenCalledTimes(1);
     expect(mockHistory.pushState).toHaveBeenCalledWith(
-      { view: { screen: 'modes', catId: 'essen', mode: null, highlightIdx: null, fromSearch: false }, depth: 1 },
+      { view: { screen: 'modes', catId: 'essen', mode: null, highlightIdx: null, fromSearch: false, accountSub: null }, depth: 1 },
       '',
       ''
     );
@@ -154,7 +154,7 @@ describe('I1: Navigation & History Integration', () => {
     env.go({ screen: 'exercise', catId: 'essen', mode: 'mcq' });
     expect(mockHistory.pushState).toHaveBeenCalledTimes(2);
     expect(mockHistory.pushState).toHaveBeenLastCalledWith(
-      { view: { screen: 'exercise', catId: 'essen', mode: 'mcq', highlightIdx: null, fromSearch: false }, depth: 2 },
+      { view: { screen: 'exercise', catId: 'essen', mode: 'mcq', highlightIdx: null, fromSearch: false, accountSub: null }, depth: 2 },
       '',
       ''
     );
