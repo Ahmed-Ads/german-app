@@ -131,7 +131,9 @@ function loadFirebaseSyncBundle() {
 window.loadFirebaseSyncBundle = loadFirebaseSyncBundle;
 
 /* ======================= DATA ======================= */
-const PALETTE = ['var(--color-die)','var(--color-der)','var(--color-gold)','var(--color-das)'];
+/* Decorative category/mode accents. Phase B4 keeps article colours for text
+   only, so these use the documented tints (and gold, decorative by design). */
+const PALETTE = ['var(--color-das-tint)','var(--color-der-tint)','var(--color-gold-tint)','var(--color-die-tint)'];
 
 
 /* Conjugation data for verbs (stored outside CATEGORIES to keep canonical vocab hash focused) */
@@ -9829,37 +9831,41 @@ function maybeShowSavePrompt(){
 }
 
 function renderSections(){
-  const cards = ORDERED_CATEGORIES.map((c,i)=>{
-    const color = PALETTE[i % PALETTE.length];
-    const mcqPct = categoryProgressPct(c.id,'mcq');
-    const wPct = categoryProgressPct(c.id,'written');
-    const core = coreCountFor(c);
-    const extra = c.words.length - core;
-    return `
-    <div class="cat-card" data-cat="${c.id}">
-      <div class="cat-shape" style="background:${color};border-radius:${i%2===0?'50%':'6px'}"></div>
-      <h3>${c.ar}</h3>
-      <span class="de" lang="de" dir="ltr">${c.de}${miniSpeak(speakText(c))}</span>
-      <div class="bar-bg"><div class="bar-fill" style="width:${(mcqPct+wPct)/2}%;background:var(--color-text)"></div></div>
-      <div class="cat-meta">${core} كلمة أساسية${extra>0 ? ` + ${extra} إضافية` : ''} · اختيار ${mcqPct}% · كتابة ${wPct}%</div>
-    </div>`;
-  }).join('');
+  const totalWords = CATEGORIES.reduce((sum,c)=> sum + c.words.length, 0);
+  // Preserve the historical eager initialisation of the two baseline modes so
+  // merely visiting Sections keeps the existing stored progress shape.
+  ORDERED_CATEGORIES.forEach(c=>{
+    ensureProgress(c.id, 'mcq');
+    ensureProgress(c.id, 'written');
+  });
+  saveProgressSoon();
+  const rows = ORDERED_CATEGORIES.map(c=>`
+    <button type="button" class="cat-card cat-row" data-cat="${c.id}">
+      <span class="cat-row-text">
+        <span class="cat-row-name">${c.ar}</span>
+        <span class="cat-row-de de" lang="de" dir="ltr">${c.de}</span>
+      </span>
+      <span class="cat-row-count">${c.words.length} كلمة</span>
+    </button>`).join('');
 
   app.innerHTML = `
     ${headerHtml(false)}
+    <div class="screen-head screen-head-sections">
+      <h2>الأقسام</h2>
+      <p class="screen-sub">${CATEGORIES.length} قسمًا · ${totalWords} كلمة</p>
+    </div>
 
     <!-- Search Box Across All Sections -->
     <div class="search-box-wrap">
       <div class="search-input-box">
         <svg class="search-icon" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-        <input type="text" id="vocabSearchInput" placeholder="🔍 ابحث في جميع الكلمات (${CATEGORIES.length} قسمًا) بالألماني أو العربي..." value="${escapeAttr(lastSearchQuery || '')}" autocomplete="off" />
+        <input type="text" id="vocabSearchInput" placeholder="ابحث في جميع الكلمات بالألماني أو العربي..." value="${escapeAttr(lastSearchQuery || '')}" autocomplete="off" />
         <button id="clearSearchBtn" class="search-clear-btn" style="${lastSearchQuery ? '' : 'display:none;'}" title="مسح">✕</button>
       </div>
       <div id="searchResults" class="search-results-panel" style="display:none;"></div>
     </div>
 
-    <p style="color:var(--color-text-secondary);font-size:14px;margin-bottom:18px;">اختر قسمًا لتبدأ التدريب على كلماته</p>
-    <div class="grid">${cards}</div>
+    <div class="grid">${rows}</div>
   `;
 
   // Bind Search events
@@ -9955,56 +9961,86 @@ function renderSections(){
 function renderReview(){
   const poolCount = learnedPool().length;
   const diffCount = difficultPool('mcq').length + difficultPool('written').length;
+  const starredCount = starredPool().length;
+  const due = srsDuePool();
+  const srsCount = due.length;
+
+  const artCounts = { der:0, die:0, das:0 };
+  due.forEach(item => {
+    const a = item.word && item.word.a;
+    if(a === 'der' || a === 'die' || a === 'das') artCounts[a]++;
+  });
+  const artTotal = artCounts.der + artCounts.die + artCounts.das;
+  const segments = ['der','die','das']
+    .filter(a => artCounts[a] > 0)
+    .map(a => `<span class="review-comp-seg seg-${a}" style="flex:${artCounts[a]}"></span>`)
+    .join('');
+  const compLabel = artTotal > 0
+    ? `توزيع أدوات التعريف: der ${artCounts.der}، die ${artCounts.die}، das ${artCounts.das}`
+    : 'لا توجد كلمات مستحقة';
 
   app.innerHTML = `
     ${headerHtml(false)}
-
-    <div class="stats-header">
-      <h2>🔁 المراجعة</h2>
-      <p>مراجعة اليوم الذكية، والكلمات المميزة، والبنك الصعب، ومراجعة شاملة.</p>
+    <div class="screen-head screen-head-review">
+      <h2>مراجعة</h2>
     </div>
 
-    <!-- Smart SRS Daily Review Card -->
-    <div class="cat-card card-srs-review" id="srsReviewCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-correct);cursor:pointer;${srsDuePool().length===0?'filter:none;':''}">
-      <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;color:var(--color-correct);">📅 مراجعة اليوم الذكية (SRS)</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${srsDuePool().length > 0 ? `${srsDuePool().length} كلمة مستحقة للمراجعة اليوم بحسب فترات النسيان` : 'تمت مراجعة كل كلمات اليوم بنجاح 🎉'}</span>
-      </div>
-      <button class="backbtn" style="white-space:nowrap;background:var(--color-action);color:var(--color-on-action);border-color:var(--color-action);">ابدأ المراجعة</button>
-    </div>
+    <div class="review-layout">
+      <section class="review-hero" id="reviewHero">
+        <p class="review-hero-label">مستحقة اليوم</p>
+        <p class="review-hero-line">
+          <span class="review-hero-num">${srsCount}</span>
+          <span class="review-hero-unit">كلمة</span>
+        </p>
+        <div class="review-composition" role="img" aria-label="${compLabel}">${segments}</div>
+        ${srsCount === 0 ? '<p class="review-empty">لا شيء مستحق اليوم</p>' : ''}
+        <button type="button" class="review-primary" id="startReviewBtn">${srsCount === 0 ? 'اختر قسمًا' : 'ابدأ المراجعة'}</button>
+      </section>
 
-    <!-- Starred Words Bank Card -->
-    <div class="cat-card" id="starredBankCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-gold);cursor:pointer;${starredPool().length===0?'filter:none;':''}">
-      <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;color:var(--color-text);">⭐ بنك الكلمات المميزة</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${starredPool().length > 0 ? `${starredPool().length} كلمة مميزة بنجمة لحفظها ومراجعتها الخاصة` : 'لم تقم بتمييز أي كلمات بعد — اضغط ⭐ بجانب أي كلمة لحفظها هنا'}</span>
+      <div class="review-list">
+        <button type="button" class="review-row" id="difficultBankCard">
+          <span class="review-row-text">
+            <span class="review-row-name">الكلمات الصعبة</span>
+            <span class="review-row-desc">الكلمات التي أخطأت فيها أكثر</span>
+          </span>
+          <span class="review-row-count">${diffCount}</span>
+        </button>
+        <button type="button" class="review-row" id="starredBankCard">
+          <span class="review-row-text">
+            <span class="review-row-name">المفضلة</span>
+            <span class="review-row-desc">الكلمات التي حفظتها بنجمة</span>
+          </span>
+          <span class="review-row-count">${starredCount}</span>
+        </button>
+        <button type="button" class="review-row" id="globalReviewCard">
+          <span class="review-row-text">
+            <span class="review-row-name">مراجعة شاملة</span>
+            <span class="review-row-desc">اختبار لكل الكلمات المتعلّمة</span>
+          </span>
+          <span class="review-row-count">${poolCount}</span>
+        </button>
+        <button type="button" class="review-row" id="srsReviewCard">
+          <span class="review-row-text">
+            <span class="review-row-name">المراجعة الذكية</span>
+            <span class="review-row-desc">${srsCount > 0 ? 'مراجعة اليوم بحسب فترات النسيان' : 'لا شيء مستحق اليوم'}</span>
+          </span>
+          <span class="review-row-count">${srsCount}</span>
+        </button>
       </div>
-      <button class="backbtn" style="white-space:nowrap;">عرض الكلمات</button>
-    </div>
-    <div class="cat-card" id="globalReviewCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border:2px solid var(--color-text);cursor:pointer;${poolCount===0?'filter:grayscale(30%);':''}">
-      <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;">🔁 مراجعة شاملة لكل الكلمات</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${poolCount > 0 ? `${poolCount} كلمة اتعلمتها من كل الأقسام مع بعض` : 'لسه فاضية — ابدأ تدرّب على أي قسم وهتتملى تلقائي'}</span>
-      </div>
-      <button class="backbtn" style="white-space:nowrap;">ابدأ المراجعة</button>
-    </div>
-    <div class="cat-card" id="difficultBankCard" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;border:2px solid var(--color-wrong);cursor:pointer;${diffCount===0?'filter:grayscale(30%);':''}">
-      <div style="text-align:right;">
-        <h2 style="margin:0 0 4px;font-size:16px;">🎯 بنك الكلمات الصعبة</h2>
-        <span class="cat-sub" style="display:block;font-size:13px;color:var(--color-text-secondary);">${diffCount > 0 ? `${diffCount} كلمة لسه بتغلط فيها — يستاهلوا تركيز أكتر` : 'مفيش كلمات صعبة دلوقتي 🎉'}</span>
-      </div>
-      <button class="backbtn" style="white-space:nowrap;">ذاكرها</button>
     </div>
   `;
 
-  const grc = document.getElementById('globalReviewCard');
-  if(grc) grc.addEventListener('click', ()=> go({screen:'globalReview', fromSearch:false}));
-  const dbc = document.getElementById('difficultBankCard');
-  if(dbc) dbc.addEventListener('click', ()=> go({screen:'difficultBank', fromSearch:false}));
-  const src = document.getElementById('srsReviewCard');
-  if(src) src.addEventListener('click', ()=> go({screen:'exercise', mode:'srsReview'}));
-  const sbc = document.getElementById('starredBankCard');
-  if(sbc) sbc.addEventListener('click', ()=> go({screen:'starredList'}));
+  document.getElementById('startReviewBtn').addEventListener('click', ()=>{
+    if(srsCount > 0){
+      go({screen:'exercise', mode:'srsReview'});
+    } else {
+      go({screen:'sections'});
+    }
+  });
+  document.getElementById('globalReviewCard').addEventListener('click', ()=> go({screen:'globalReview', fromSearch:false}));
+  document.getElementById('difficultBankCard').addEventListener('click', ()=> go({screen:'difficultBank', fromSearch:false}));
+  document.getElementById('srsReviewCard').addEventListener('click', ()=> go({screen:'exercise', mode:'srsReview'}));
+  document.getElementById('starredBankCard').addEventListener('click', ()=> go({screen:'starredList'}));
 }
 
 function renderSyncBoxHtml() {
@@ -10439,59 +10475,39 @@ function renderModes(){
   const mcqPct = categoryProgressPct(cat.id,'mcq');
   const wPct = categoryProgressPct(cat.id,'written');
   const artPct = cat.hasArticles ? categoryProgressPct(cat.id,'article') : null;
+  const pluralPct = pluralReady(cat) ? categoryProgressPct(cat.id,'plural') : null;
+  const conjMastered = cat.id === 'verben' ? computeConjMasteredCount() : 0;
+  const conjPct = cat.id === 'verben' && cat.words.length ? Math.round((conjMastered / cat.words.length) * 100) : 0;
+
+  const row = o => `
+    <button type="button" class="mode-btn" data-mode="${o.mode}">
+      <span class="mode-text">
+        <span class="mode-name">${o.title}</span>
+        <span class="mode-label" dir="ltr">${o.label}</span>
+      </span>
+      ${o.pct !== null && o.pct !== undefined ? `<span class="mode-pct">${o.pct}%</span>` : ''}
+    </button>`;
+
+  const rows = [
+    row({ mode:'flashcards', title:'بطاقات تعليمية ثلاثية الأبعاد', label:'3D Flashcards' }),
+    row({ mode:'listen', title:'اختبار الاستماع والفهم الصوتي', label:'Listening' }),
+    row({ mode:'mcq', title:'اختيار من متعدد', label:'Multiple Choice', pct:mcqPct }),
+    row({ mode:'written', title:'الكتابة', label:'Written', pct:wPct }),
+    cat.hasArticles ? row({ mode:'article', title:'أداة التعريف', label:'der / die / das', pct:artPct }) : '',
+    pluralReady(cat) ? row({ mode:'plural', title:'صيغة الجمع', label:'Plural', pct:pluralPct }) : '',
+    cat.id === 'verben' ? row({ mode:'conj', title:'اختبار التصريفات', label:'Conjugation', pct:conjPct }) : '',
+    row({ mode:'quiz', title:'اختبار القسم', label:'Quiz' }),
+    (pluralReady(cat) || !cat.hasArticles) ? row({ mode:'review', title:'مراجعة القسم', label:'Review' }) : ''
+  ].join('');
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للأقسام')}
-    <div class="cat-title">
+    <div class="screen-head screen-head-modes">
       <h2>${cat.ar}</h2>
-      <span class="cat-sub"><span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span>
+      <p class="screen-sub"><span class="de" lang="de" dir="ltr">${cat.de}</span> · ${cat.words.length} كلمة</p>
     </div>
-    <div class="wordcount-row">
-      <span>هذا القسم يحتوي على <b>${cat.words.length}</b> كلمة</span>
-      <button class="backbtn" id="viewWordsBtn">عرض كل الكلمات</button>
-    </div>
-    <div class="modes">
-      <div class="mode-btn" data-mode="flashcards">
-        <div><div class="mt">بطاقات تعليمية ثلاثية الأبعاد</div><div class="ms">3D Flashcards · تصفح وتقليب تفاعلي</div></div>
-        <div class="mode-icon" style="background:${PALETTE[2]};border-radius:6px"></div>
-      </div>
-      <div class="mode-btn mode-listening" data-mode="listen">
-        <div><div class="mt">اختبار الاستماع والفهم الصوتي</div><div class="ms">Listening · استمع واختر المعنى الصحيح</div></div>
-        <div class="mode-icon" style="background:${PALETTE[3]};border-radius:50%"></div>
-      </div>
-      <div class="mode-btn" data-mode="mcq">
-        <div><div class="mt">اختيار من متعدد</div><div class="ms">Multiple Choice · تقدّم ${mcqPct}%</div></div>
-        <div class="mode-icon" style="background:${PALETTE[1]}"></div>
-      </div>
-      <div class="mode-btn" data-mode="written">
-        <div><div class="mt">الكتابة</div><div class="ms">Written · تقدّم ${wPct}%</div></div>
-        <div class="mode-icon" style="background:${PALETTE[0]};border-radius:50%"></div>
-      </div>
-      ${cat.hasArticles ? `
-      <div class="mode-btn" data-mode="article">
-        <div><div class="mt">أداة التعريف</div><div class="ms">der / die / das · تقدّم ${artPct}%</div></div>
-        <div class="mode-icon" style="background:${PALETTE[2]};border-radius:4px"></div>
-      </div>` : ''}
-      ${pluralReady(cat) ? `
-      <div class="mode-btn" data-mode="plural">
-        <div><div class="mt">صيغة الجمع</div><div class="ms">Plural · تقدّم ${categoryProgressPct(cat.id,'plural')}%</div></div>
-        <div class="mode-icon" style="background:${PALETTE[1]};border-radius:50% 50% 4px 4px"></div>
-      </div>` : ''}
-      ${cat.id === 'verben' ? `
-      <div class="mode-btn" data-mode="conj">
-        <div><div class="mt">اختبار التصريفات</div><div class="ms">Conjugation · ${computeConjMasteredCount()} / ${cat.words.length} فعلاً أتقنتَ تصريفه</div></div>
-        <div class="mode-icon" style="background:${PALETTE[2]};border-radius:6px"></div>
-      </div>` : ''}
-      <div class="mode-btn" data-mode="quiz">
-        <div><div class="mt">اختبار القسم</div><div class="ms">يشمل كل كلمات القسم مخلوطة عشوائيًا</div></div>
-        <div class="mode-icon" style="background:${PALETTE[3]};border-radius:50% 4px 50% 4px"></div>
-      </div>
-      ${(pluralReady(cat) || !cat.hasArticles) ? `
-      <div class="mode-btn" data-mode="review">
-        <div><div class="mt">مراجعة القسم</div><div class="ms">${cat.hasArticles ? 'Review · الكلمة + الأداة + صيغة الجمع مع بعض' : 'Review · مراجعة شاملة للكلمات والتصريفات'}</div></div>
-        <div class="mode-icon" style="background:${PALETTE[0]};border-radius:50% 4px 4px 50%"></div>
-      </div>` : ''}
-    </div>
+    <p class="list-action modes-words-link"><button type="button" class="text-link" id="viewWordsBtn">عرض كل الكلمات</button></p>
+    <div class="modes">${rows}</div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home', catId:null}));
   document.getElementById('viewWordsBtn').addEventListener('click', ()=> go({screen:'wordlist'}));
@@ -10513,40 +10529,30 @@ function renderWordList(){
   const rows = cat.words.map((w,i)=>{
     const text = cat.hasArticles && w.a ? `${w.a} ${w.n}` : w.n;
     const divider = (i === core && core < cat.words.length)
-      ? `<div class="wl-divider">✨ باقي الكلمات إضافية (extra) — كمّلها براحتك بعد ما تتقن الأساسي</div>` : '';
+      ? `<div class="wl-divider">باقي الكلمات إضافية (extra) — كمّلها براحتك بعد ما تتقن الأساسي</div>` : '';
     const isTarget = view.highlightIdx === i;
-    const gTag = cat.hasArticles && w.a ? genderTag(w.a) : '';
-    const plLine = w.pl ? `<span style="font-size:12.5px;color:var(--color-text);font-weight:700;">الجمع: ${escapeHtml(w.pl)}</span>` : '';
+    const artHtml = cat.hasArticles && w.a
+      ? `<span class="wl-art art-${w.a}">${w.a}</span> ` : '';
     const starred = isStarred(cat.id, i);
     return `
     ${divider}
-    <div class="wl-row ${isTarget ? 'wl-highlight-pulse' : ''}" id="wl-row-${i}">
-      <button class="wl-speak" data-text="${escapeAttr(text)}">
-        <svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3z"/><path d="M16 8.5a4.5 4.5 0 010 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-      <div class="wl-text">
-        <div style="display:flex;align-items:center;gap:6px;">
-          ${gTag}
-          <span class="de wl-de" lang="de" dir="ltr">${escapeHtml(text)}</span>
-        </div>
-        <span class="wl-ar">${escapeHtml(w.ar)}</span>
-        ${plLine}
-        ${w.note ? `<span class="wl-note">💡 ${escapeHtml(w.note)}</span>` : ''}
-        ${w.s ? `
-        <div class="wl-sentence">
-          <div class="wl-sentence-de de" lang="de" dir="ltr">${escapeHtml(w.s)} ${miniSpeak(w.s)}</div>
-          <div class="wl-sentence-ar">${escapeHtml(w.sar || '')}</div>
-        </div>` : ''}
-        ${cat.id === 'verben' && typeof renderVerbPanel === 'function' ? `
-        <details class="wl-verb-details">
-          <summary class="wl-verb-summary">عرض التصريف</summary>
-          <div class="wl-verb-panel-container">
-            ${renderVerbPanel(w.id)}
-          </div>
-        </details>` : ''}
+    <div class="wl-row ${isTarget ? 'wl-highlight-pulse' : ''} ${starred ? 'wl-row-starred' : ''}" id="wl-row-${i}">
+      <span class="wl-word"><span class="de wl-de" lang="de" dir="ltr">${artHtml}${escapeHtml(w.n)}</span></span>
+      <span class="wl-ar">${escapeHtml(w.ar)}</span>
+      ${w.s ? `<div class="wl-example de" lang="de" dir="ltr">${escapeHtml(w.s)} ${miniSpeak(w.s)}</div>` : ''}
+      <div class="wl-actions">
+        <button class="wl-speak" data-text="${escapeAttr(text)}">
+          <svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3z"/><path d="M16 8.5a4.5 4.5 0 010 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button class="star-btn ${starred ? 'starred' : ''}" data-action="toggle-star-wordlist" data-cat="${escapeAttr(cat.id)}" data-idx="${i}" title="${starred ? 'إزالة من المفضلة' : 'حفظ الكلمة في المفضلة'}" aria-pressed="${starred ? 'true' : 'false'}" aria-label="${starred ? 'إزالة من المفضلة' : 'حفظ الكلمة في المفضلة'}">${starGlyph()}</button>
       </div>
-      <button class="star-btn ${starred ? 'starred' : ''}" data-action="toggle-star-wordlist" data-cat="${escapeAttr(cat.id)}" data-idx="${i}" title="${starred ? 'إزالة من المفضلة' : 'حفظ الكلمة في المفضلة'}" aria-pressed="${starred ? 'true' : 'false'}" aria-label="${starred ? 'إزالة من المفضلة' : 'حفظ الكلمة في المفضلة'}">${starGlyph()}</button>
-      <span class="wl-num">${i+1}</span>
+      ${cat.id === 'verben' && typeof renderVerbPanel === 'function' ? `
+      <details class="wl-verb-details">
+        <summary class="wl-verb-summary">عرض التصريف</summary>
+        <div class="wl-verb-panel-container">
+          ${renderVerbPanel(w.id)}
+        </div>
+      </details>` : ''}
     </div>`;
   }).join('');
 
@@ -10554,9 +10560,9 @@ function renderWordList(){
 
   app.innerHTML = `
     ${headerHtml(true, backLabel)}
-    <div class="cat-title">
+    <div class="screen-head screen-head-wordlist">
       <h2>${cat.ar}</h2>
-      <span class="cat-sub"><span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))} · ${core} أساسية${cat.words.length>core?` + ${cat.words.length-core} إضافية`:''}</span>
+      <p class="screen-sub">${cat.words.length} كلمة</p>
     </div>
     <div class="wl-list">${rows}</div>
   `;
@@ -10583,7 +10589,6 @@ function renderWordList(){
     }, 100);
   }
 }
-
 
 /* ------------ exercise engine ------------ */
 function pickQuestionIndex(catId, mode, lastIdx){
@@ -10905,16 +10910,23 @@ function renderGlobalReviewModes(){
   const pool = learnedPool();
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">${pool.length} كلمة اتعلمتها من كل الأقسام مع بعض — بتتحدّث أول ما تتعلّم كلمة جديدة</span></div>
+    <div class="screen-head screen-head-global">
+      <h2>مراجعة شاملة</h2>
+      <p class="screen-sub">${pool.length} كلمة</p>
+    </div>
     <div class="modes">
-      <div class="mode-btn" data-gmode="mcq">
-        <div><div class="mt">اختيار من متعدد</div><div class="ms">MCQ · اختار الكلمة الألمانية الصحيحة</div></div>
-        <div class="mode-icon" style="background:${PALETTE[1]};border-radius:50%"></div>
-      </div>
-      <div class="mode-btn" data-gmode="written">
-        <div><div class="mt">الكتابة</div><div class="ms">Written · اكتب الكلمة بالألماني</div></div>
-        <div class="mode-icon" style="background:${PALETTE[2]};border-radius:4px"></div>
-      </div>
+      <button type="button" class="mode-btn" data-gmode="mcq">
+        <span class="mode-text">
+          <span class="mode-name">اختيار من متعدد</span>
+          <span class="mode-label" dir="ltr">Multiple Choice</span>
+        </span>
+      </button>
+      <button type="button" class="mode-btn" data-gmode="written">
+        <span class="mode-text">
+          <span class="mode-name">الكتابة</span>
+          <span class="mode-label" dir="ltr">Written</span>
+        </span>
+      </button>
     </div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -10990,16 +11002,23 @@ function renderDifficultModes(){
   const writtenN = difficultPool('written').length;
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">الكلمات اللي لسه مش متقنها، مرتبة الأصعب الأول — بتتحدّث أول ما تجاوب غلط أو صح</span></div>
+    <div class="screen-head screen-head-difficult">
+      <h2>الكلمات الصعبة</h2>
+      <p class="screen-sub">${mcqN + writtenN} كلمة</p>
+    </div>
     <div class="modes">
-      <div class="mode-btn" data-dmode="mcq">
-        <div><div class="mt">اختيار من متعدد</div><div class="ms">MCQ · ${mcqN} كلمة محتاجة مراجعة</div></div>
-        <div class="mode-icon" style="background:${PALETTE[1]};border-radius:50%"></div>
-      </div>
-      <div class="mode-btn" data-dmode="written">
-        <div><div class="mt">الكتابة</div><div class="ms">Written · ${writtenN} كلمة محتاجة مراجعة</div></div>
-        <div class="mode-icon" style="background:${PALETTE[2]};border-radius:4px"></div>
-      </div>
+      <button type="button" class="mode-btn" data-dmode="mcq">
+        <span class="mode-text">
+          <span class="mode-name">اختيار من متعدد</span>
+          <span class="mode-label" dir="ltr">Multiple Choice</span>
+        </span>
+      </button>
+      <button type="button" class="mode-btn" data-dmode="written">
+        <span class="mode-text">
+          <span class="mode-name">الكتابة</span>
+          <span class="mode-label" dir="ltr">Written</span>
+        </span>
+      </button>
     </div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11329,58 +11348,42 @@ function renderStarredList(){
     const w = item.word;
     const cat = item.cat;
     const text = cat.hasArticles && w.a ? `${w.a} ${w.n}` : w.n;
-    const gTag = cat.hasArticles && w.a ? genderTag(w.a) : '';
-    const plHtml = w.pl ? `<span style="font-size:12.5px;color:var(--color-text);font-weight:700;">الجمع: ${escapeHtml(w.pl)}</span>` : '';
+    const artHtml = cat.hasArticles && w.a
+      ? `<span class="wl-art art-${w.a}">${w.a}</span> ` : '';
     return `
-    <div class="wl-row" data-cat="${escapeAttr(item.catId)}" data-idx="${item.idx}">
-      <button class="wl-speak" data-text="${escapeAttr(text)}">
-        <svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3z"/><path d="M16 8.5a4.5 4.5 0 010 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-      <div class="wl-text">
-        <div style="display:flex;align-items:center;gap:6px;">
-          ${gTag}
-          <span class="de wl-de" lang="de" dir="ltr">${escapeHtml(text)}</span>
-          <span class="search-res-cat" style="margin-inline-start:auto;">${escapeHtml(cat.ar)}</span>
-        </div>
-        <span class="wl-ar">${escapeHtml(w.ar)}</span>
-        ${plHtml}
-        ${w.note ? `<span class="wl-note">💡 ${escapeHtml(w.note)}</span>` : ''}
-        ${w.s ? `
-        <div class="wl-sentence">
-          <div class="wl-sentence-de de" lang="de" dir="ltr">${escapeHtml(w.s)} ${miniSpeak(w.s)}</div>
-          <div class="wl-sentence-ar">${escapeHtml(w.sar || '')}</div>
-        </div>` : ''}
-        ${cat.id === 'verben' && typeof renderVerbPanel === 'function' ? `
-        <details class="wl-verb-details">
-          <summary class="wl-verb-summary">عرض التصريف</summary>
-          <div class="wl-verb-panel-container">
-            ${renderVerbPanel(w.id)}
-          </div>
-        </details>` : ''}
+    <div class="wl-row wl-row-starred" data-cat="${escapeAttr(item.catId)}" data-idx="${item.idx}">
+      <span class="wl-word"><span class="de wl-de" lang="de" dir="ltr">${artHtml}${escapeHtml(w.n)}</span></span>
+      <span class="wl-ar">${escapeHtml(w.ar)}</span>
+      ${w.s ? `<div class="wl-example de" lang="de" dir="ltr">${escapeHtml(w.s)} ${miniSpeak(w.s)}</div>` : ''}
+      <div class="wl-actions">
+        <button class="wl-speak" data-text="${escapeAttr(text)}">
+          <svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3z"/><path d="M16 8.5a4.5 4.5 0 010 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button class="star-btn starred" data-action="toggle-star-remove" data-cat="${escapeAttr(item.catId)}" data-idx="${item.idx}" title="إزالة من المفضلة" aria-pressed="true" aria-label="إزالة من المفضلة">${starGlyph()}</button>
       </div>
-      <button class="star-btn starred" data-action="toggle-star-remove" data-cat="${escapeAttr(item.catId)}" data-idx="${item.idx}" title="إزالة من المفضلة" aria-pressed="true" aria-label="إزالة من المفضلة">${starGlyph()}</button>
+      ${cat.id === 'verben' && typeof renderVerbPanel === 'function' ? `
+      <details class="wl-verb-details">
+        <summary class="wl-verb-summary">عرض التصريف</summary>
+        <div class="wl-verb-panel-container">
+          ${renderVerbPanel(w.id)}
+        </div>
+      </details>` : ''}
     </div>`;
   }).join('');
 
   app.innerHTML = `
     ${headerHtml(true, 'رجوع للرئيسية')}
-    <div class="cat-title">
-      <h2>⭐ بنك الكلمات المميزة</h2>
-      <span class="cat-sub">${pool.length} كلمة محفوظة للمراجعة</span>
+    <div class="screen-head screen-head-starred">
+      <h2>المفضلة</h2>
+      <p class="screen-sub">${pool.length} كلمة</p>
     </div>
-    ${pool.length > 0 ? `
-      <div style="display:flex;justify-content:center;gap:10px;margin-bottom:18px;">
-        <button class="backbtn" id="startStarReviewBtn" style="background:var(--color-action);color:var(--color-on-action);border-color:var(--color-action);">
-          🎯 اختبار الكلمات المميزة
-        </button>
-      </div>` : ''}
-    <div class="wl-list">
-      ${pool.length > 0 ? rows : `
-        <div class="done-card">
-          <h2>لم تقم بتمييز أي كلمات بعد</h2>
-          <p>اضغط على علامة النجمة ⭐ بجانب أي كلمة أثناء التدريب أو في قوائم الكلمات لتظهر هنا.</p>
+    ${pool.length > 0
+      ? `<p class="list-action"><button type="button" class="text-link" id="startStarReviewBtn">اختبار الكلمات المفضلة</button></p>
+         <div class="wl-list">${rows}</div>`
+      : `<div class="empty-line">
+          لم تقم بتمييز أي كلمات بعد.
+          <button type="button" class="text-link" id="browseSectionsBtn">تصفّح الأقسام</button>
         </div>`}
-    </div>
   `;
 
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11390,9 +11393,10 @@ function renderStarredList(){
 
   const revBtn = document.getElementById('startStarReviewBtn');
   if(revBtn) revBtn.addEventListener('click', ()=> go({screen:'exercise', mode:'starredReview'}));
+  const browseBtn = document.getElementById('browseSectionsBtn');
+  if(browseBtn) browseBtn.addEventListener('click', ()=> go({screen:'sections'}));
 }
 
-/* ======================= SRS & STARRED STEP RUNNERS ======================= */
 function renderSrsReviewStep(){
   if(!exState || exState.kind !== 'srsStep'){
     const queue = shuffle(srsDuePool());

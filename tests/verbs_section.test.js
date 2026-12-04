@@ -372,7 +372,9 @@ describe('Task 4: Category Review for Verben ("مراجعة القسم") & Learn
     expect(isReviewAvailable).toBe(true);
 
     // Verify mode button markup in modes screen logic
-    expect(htmlContent).toContain('${(pluralReady(cat) || !cat.hasArticles) ?');
+    // Phase B4 restyled the mode picker into tiles; the availability condition
+    // is unchanged, only the template wrapper around it moved.
+    expect(htmlContent).toContain('(pluralReady(cat) || !cat.hasArticles) ?');
   });
 
   it('computes reviewTotalQ as exactly 1 question per word for non-article categories (263 vs 526)', () => {
