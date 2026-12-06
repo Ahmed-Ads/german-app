@@ -94,7 +94,19 @@ test.describe('Kanz start flow', () => {
 
   test('save-progress prompt appears once and never again after dismissal', async ({ page }) => {
     const problems = watch(page);
+    // The repo ships a placeholder key; emulate a production build configured at runtime.
     await page.addInitScript(() => {
+      const fakeConfig = {
+        apiKey: 'AI' + 'za' + 'F'.repeat(35),
+        authDomain: 'german-app-ads.firebaseapp.com',
+        projectId: 'german-app-ads',
+        appId: '1:79286358420:web:846d1f8e613ef5c597ff81'
+      };
+      Object.defineProperty(window, 'FIREBASE_CONFIG', {
+        configurable: true,
+        get: () => fakeConfig,
+        set: () => {}
+      });
       localStorage.setItem('kanz_ui_onboarded', '1');
       localStorage.setItem('german-arabic-stats-v1', JSON.stringify({
         lastDate: null, current: 1, longest: 1, totalAnswered: 1, totalCorrect: 1, todayCount: 0

@@ -7,6 +7,10 @@ Desktop.ini
 __pycache__/
 *.py[cod]
 
+# Local secrets / build-time environment
+.env
+.env.local
+
 # Temporary and editor files
 *.tmp
 *.log

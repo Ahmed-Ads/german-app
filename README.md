@@ -15,7 +15,7 @@ German_App/
 ├── data/
 │   └── categories.js          # قاعدة بيانات المفردات (CATEGORIES) المستخرجة من index.html
 ├── manifest.json              # ملف تعريف تطبيق الويب التقدمي (PWA)
-├── sw.js                      # خادم الخدمة (Service Worker v33) لإدارة الكاش والعمل Offline
+├── sw.js                      # خادم الخدمة (Service Worker v34) لإدارة الكاش والعمل Offline
 ├── _headers                   # إعدادات ترويسات الاستضافة لمنع كاش sw.js و manifest.json على Cloudflare Pages
 ├── vocab_baseline.json        # قاعدة البيانات المرجعية المعتمدة للمفردات (SHA-256)
 ├── verify_vocab.py            # أداة التحقق التشفيري الصارم من سلامة 1601 مفردة
@@ -119,6 +119,14 @@ German_App/
 - **Root directory:** `/` (اتركه فارغاً، ليعتمد جذر المستودع).
 - **إصدار Node.js (اختياري/موصى به):** في **Settings** > **Builds & deployments** > **Environment variables**، يمكن إضافة المتغير `NODE_VERSION` بالقيمة `20`.
 
+### إعداد مفتاح Firebase (FIREBASE_API_KEY):
+- مفتاح Firebase Web API Key **عام بطبيعته** (يُرسَل إلى المتصفح)، لكنه **لا يُخزَّن في المستودع**. ملف `firebase-config.js` يحتفظ بالقيمة المؤقتة `PLACEHOLDER_SET_FIREBASE_API_KEY_AT_BUILD`، ويحقن `scripts/build_site.js` المفتاح الحقيقي في `site/firebase-config.js` وقت البناء فقط.
+- **على Cloudflare Pages:** أضف متغير البيئة `FIREBASE_API_KEY` من **Settings > Environment variables** بقيمة المفتاح الجديد المقيّد، وفعّله لنطاقي **Production** و **Preview**.
+- **محلياً:** أنشئ ملف `.env.local` في جذر المستودع (متجاهَل بواسطة Git) وضع فيه `FIREBASE_API_KEY=المفتاح_الجديد`، ثم نفّذ `npm run build` وقدّم مجلد `site/` بدلاً من جذر المستودع. ملف `Run_App.bat` يقدّم جذر المستودع ويعمل دون مزامنة؛ المزامنة محلياً تتطلب بناء `site/` بهذه الطريقة.
+- **الدوران (Rotation):** أنشئ مفتاحاً جديداً في Google Cloud Console، وقيّده بـ **HTTP referrers** (`https://german-app-ads.pages.dev/*` و `http://localhost:*`) وبواجهات **Identity Toolkit API** و **Token Service API** و **Cloud Firestore API** فقط، ثم حدّث قيمة `FIREBASE_API_KEY` في Cloudflare وأعد النشر، واحذف المفتاح القديم.
+- **بدون المتغير:** ينجح البناء مع تحذير واضح ويبقى المفتاح المؤقت، فتعمل المزامنة معطّلة بأمان (Fail-Closed) دون أي تغيير في بقية التطبيق.
+- **GitHub Actions:** النشر يتم عبر تكامل Cloudflare Pages مع Git وليس عبر GitHub Actions؛ لذلك لا حاجة لسر GitHub. إن انتقلت لاحقاً إلى نشر عبر Actions فأضف `FIREBASE_API_KEY` كـ Repository secret ومرّره كمتغير بيئة لخطوة البناء.
+
 ### سلوك التوجيه والتوافق الهندسي (Routing & SW Compatibility):
 - **التحويل التلقائي للروابط النظيفة:** تُجري Cloudflare Pages تحويلاً دائماً (HTTP 308) لأي طلب للمسار `/index.html` إلى الجذر التوجيهي النظيف `/` (Clean URLs).
 - **معالجة استجابات التنقل (Navigation Responses):** تنص مواصفة Fetch و Service Worker على حظر الاستجابة لطلبات التنقل (Navigation) باستجابة تحمل راية التحويل `response.redirected === true` لتجنب أخطاء المتصفح وفشل التشغيل أوفلاين. لذا تم ضبط التطبيق هندسياً كالتالي:
@@ -130,7 +138,7 @@ German_App/
 
 ### الفحوصات اليدوية على الرابط الحقيقي بعد النشر (Manual Verification on Real URL):
 نظراً لأن بيئات الفحص الآلي (CI) تعمل محلياً ومحاكاتياً، يجب إجراء الفحوصات الثلاثة التالية يدوياً على الرابط الفعلي المنشور (`https://german-app-ads.pages.dev`) للتأكد التام:
-1. **الفحص الأول (أونلاين - Online):** افتح الرابط المباشر في المتصفح، وتأكد من تحميل كافة الأقسام (40 قسماً) وتفعيل كاش Service Worker v13 دون أي أخطاء في Console.
+1. **الفحص الأول (أونلاين - Online):** افتح الرابط المباشر في المتصفح، وتأكد من تحميل كافة الأقسام (40 قسماً) وتفعيل كاش Service Worker v34 دون أي أخطاء في Console.
 2. **الفحص الثاني (أوفلاين - Offline):** افصل الاتصال بالإنترنت (أو اختر Offline من تبويب Network في DevTools)، ثم أعد تحميل الصفحة في المسارين: `/` وكذلك `/index.html`، وتأكد من ظهور الأقسام والتفاعل السليم.
 3. **الفحص الثالث (التشغيل من أيقونة PWA المثبتة أوفلاين - Launch from Installed Icon Offline):** ثبّت التطبيق كـ PWA على الهاتف أو الحاسوب، وافصل الإنترنت تماماً، ثم شغّل التطبيق من الأيقونة المثبتة على سطح المكتب أو الشاشة الرئيسية، وتأكد من فتح التطبيق وظهور الـ 40 قسماً دون انقطاع، مع خلو Console من أي أخطاء.
 *(تنبيه أمان وموثوقية: هذه الفحوصات الثلاثة على النطاق الحقيقي تُجرى يدوياً فقط، ولا ندعي التحقق منها على الخادم الحقيقي آلياً).*
@@ -147,7 +155,7 @@ German_App/
    ```
    أو قم بتشغيل فحص ويندوز الشامل عبر النقر المزدوج على `Run_Windows_Checks.bat`.
 2. **ترقية إصدار الكاش (Bump CACHE_NAME):**
-   - افتح ملف `sw.js` وقم بزيادة رقم الإصدار في `CACHE_NAME` (مثلاً إلى `deutsch-lernen-v33`).
+   - افتح ملف `sw.js` وقم بزيادة رقم الإصدار في `CACHE_NAME` (مثلاً إلى `deutsch-lernen-v34`).
    - اختبار `tests/sw_static_check.test.js` يتحقق من اسم الكاش تلقائياً.
    - إن غيّرت أي ملف مخزّن مؤقتاً (مثل `sync/*.js` أو الخطوط أو الأيقونات) دون ترقية `CACHE_NAME` سيفشل اختبار `tests/sw_cache_version.test.js` ويخبرك بالخطوة المطلوبة. بعد الترقية شغّل:
      ```bash

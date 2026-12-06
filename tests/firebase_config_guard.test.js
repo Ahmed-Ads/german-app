@@ -2,7 +2,7 @@
  * tests/firebase_config_guard.test.js
  *
  * Guard tests (Steps 4 & 5):
- * 4a) The repo's firebase-config.js is configured (isFirebaseConfigured true, projectId 'german-app-ads').
+ * 4a) The repo's firebase-config.js keeps a build-time placeholder (isFirebaseConfigured false).
  * 4b) The repo contains no secrets: scans tracked text files (excluding vendor/firebase-sync.bundle.js,
  *     package-lock.json, and node_modules) for forbidden credential signatures.
  * 4c) firestore.rules still contains ALLOWED_UID_PLACEHOLDER and no 28-character Firebase UID inside isOwner.
@@ -19,7 +19,7 @@ import vm from 'vm';
 const rootDir = path.resolve(__dirname, '..');
 
 describe('Step 4: Firebase Config & Security Guard Tests', () => {
-  it('4a: firebase-config.js is configured for german-app-ads', () => {
+  it('4a: repo firebase-config.js keeps a build placeholder and is not configured', () => {
     const configPath = path.join(rootDir, 'firebase-config.js');
     expect(fs.existsSync(configPath)).toBe(true);
 
@@ -32,12 +32,14 @@ describe('Step 4: Firebase Config & Security Guard Tests', () => {
 
     expect(sandbox.FIREBASE_CONFIG).toBeDefined();
     expect(typeof sandbox.isFirebaseConfigured).toBe('function');
-    expect(sandbox.isFirebaseConfigured(sandbox.FIREBASE_CONFIG)).toBe(true);
+
+    expect(sandbox.FIREBASE_CONFIG.apiKey).toContain('PLACEHOLDER');
+    expect(sandbox.FIREBASE_CONFIG.apiKey).not.toMatch(/AIza[0-9A-Za-z_-]{35}/);
+    expect(sandbox.isFirebaseConfigured(sandbox.FIREBASE_CONFIG)).toBe(false);
 
     expect(sandbox.FIREBASE_CONFIG.projectId).toBe('german-app-ads');
     expect(sandbox.FIREBASE_CONFIG.authDomain).toBe('german-app-ads.firebaseapp.com');
     expect(sandbox.FIREBASE_CONFIG.storageBucket).toBe('german-app-ads.firebasestorage.app');
-    expect(sandbox.FIREBASE_CONFIG.apiKey).toBe('AIzaSyApuBJN4hT0_iLg37H5Y0yW5mPL2ZrflS0');
     expect(sandbox.FIREBASE_CONFIG.messagingSenderId).toBe('79286358420');
     expect(sandbox.FIREBASE_CONFIG.appId).toBe('1:79286358420:web:846d1f8e613ef5c597ff81');
   });
@@ -115,7 +117,7 @@ describe('Step 4: Firebase Config & Security Guard Tests', () => {
   });
 });
 
-describe('Step 5: Lazy-Load Invariant With Real Config', () => {
+describe('Step 5: Lazy-Load Invariant With a Configured Test Config', () => {
   let indexHtml;
   let realConfigSandbox;
   let appendedScripts;
@@ -125,12 +127,25 @@ describe('Step 5: Lazy-Load Invariant With Real Config', () => {
   beforeEach(() => {
     indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
 
+    // Build a key-shaped test config at runtime; the repo itself only ships a placeholder.
     const configCode = fs.readFileSync(path.join(rootDir, 'firebase-config.js'), 'utf8');
-    realConfigSandbox = {};
-    vm.createContext(realConfigSandbox);
-    realConfigSandbox.window = realConfigSandbox;
-    realConfigSandbox.globalThis = realConfigSandbox;
-    vm.runInContext(configCode, realConfigSandbox);
+    const configSandbox = {};
+    vm.createContext(configSandbox);
+    configSandbox.window = configSandbox;
+    configSandbox.globalThis = configSandbox;
+    vm.runInContext(configCode, configSandbox);
+
+    realConfigSandbox = {
+      FIREBASE_CONFIG: {
+        apiKey: 'AI' + 'za' + 'E'.repeat(35),
+        authDomain: 'german-app-ads.firebaseapp.com',
+        projectId: 'german-app-ads',
+        storageBucket: 'german-app-ads.firebasestorage.app',
+        messagingSenderId: '79286358420',
+        appId: '1:79286358420:web:846d1f8e613ef5c597ff81'
+      },
+      isFirebaseConfigured: configSandbox.isFirebaseConfigured
+    };
 
     appendedScripts = [];
     mockHead = {

@@ -3,8 +3,11 @@
  * Client-side Firebase configuration.
  *
  * Configured for the owner's project (german-app-ads).
- * Public by design in client-side web apps; real security is enforced strictly
- * by Firestore Security Rules (firestore.rules) and an API key restriction applied manually in Google Cloud Console.
+ * This tracked file intentionally keeps a build-time placeholder instead of the real
+ * Web API key: scripts/build_site.js injects FIREBASE_API_KEY from the environment or
+ * .env.local into site/firebase-config.js. The key is public by design in client-side
+ * web apps; real security is enforced strictly by Firestore Security Rules
+ * (firestore.rules) and an API key restriction applied manually in Google Cloud Console.
  * No private keys, service-account credentials, or secrets belong in this file.
  */
 
@@ -12,7 +15,7 @@
   'use strict';
 
   const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyApuBJN4hT0_iLg37H5Y0yW5mPL2ZrflS0",
+    apiKey: "PLACEHOLDER_SET_FIREBASE_API_KEY_AT_BUILD",
     authDomain: "german-app-ads.firebaseapp.com",
     projectId: "german-app-ads",
     storageBucket: "german-app-ads.firebasestorage.app",
