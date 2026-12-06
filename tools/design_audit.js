@@ -215,6 +215,8 @@ const PAIRS = [
   ['--color-correct', '--color-surface', 'normal', 'correct text on card'],
   ['--color-wrong', '--color-wrong-surface', 'normal', 'wrong text on wrong surface'],
   ['--color-wrong', '--color-surface', 'normal', 'wrong text on card'],
+  ['--color-correct', '--color-surface', 'ui', 'B6 correct border on card'],
+  ['--color-wrong', '--color-surface', 'ui', 'B6 wrong border on card'],
   ['--color-border-strong', '--color-surface', 'ui', 'control border on card'],
   ['--color-border-strong', '--color-bg', 'ui', 'control border on page'],
   ['--color-focus', '--color-surface', 'ui', 'B5 focus ring on card'],

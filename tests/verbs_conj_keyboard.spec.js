@@ -329,6 +329,7 @@ test.describe('Verbs Conjugation & App Keyboard Interaction (Release v1.18)', ()
           presPronounIdx: 0, // ich
           pretPronounIdx: 0, // ich
           stageResults: [],
+          missed: [],
           score: 0,
           answered: false,
           runRecorded: false,
@@ -349,6 +350,7 @@ test.describe('Verbs Conjugation & App Keyboard Interaction (Release v1.18)', ()
         presPronounIdx: 1, // du
         pretPronounIdx: 0, // ich
         stageResults: [],
+        missed: [],
         score: 0,
         answered: false,
         runRecorded: false,

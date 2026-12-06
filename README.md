@@ -15,7 +15,7 @@ German_App/
 ├── data/
 │   └── categories.js          # قاعدة بيانات المفردات (CATEGORIES) المستخرجة من index.html
 ├── manifest.json              # ملف تعريف تطبيق الويب التقدمي (PWA)
-├── sw.js                      # خادم الخدمة (Service Worker v32) لإدارة الكاش والعمل Offline
+├── sw.js                      # خادم الخدمة (Service Worker v33) لإدارة الكاش والعمل Offline
 ├── _headers                   # إعدادات ترويسات الاستضافة لمنع كاش sw.js و manifest.json على Cloudflare Pages
 ├── vocab_baseline.json        # قاعدة البيانات المرجعية المعتمدة للمفردات (SHA-256)
 ├── verify_vocab.py            # أداة التحقق التشفيري الصارم من سلامة 1601 مفردة
@@ -147,7 +147,7 @@ German_App/
    ```
    أو قم بتشغيل فحص ويندوز الشامل عبر النقر المزدوج على `Run_Windows_Checks.bat`.
 2. **ترقية إصدار الكاش (Bump CACHE_NAME):**
-   - افتح ملف `sw.js` وقم بزيادة رقم الإصدار في `CACHE_NAME` (مثلاً إلى `deutsch-lernen-v32`).
+   - افتح ملف `sw.js` وقم بزيادة رقم الإصدار في `CACHE_NAME` (مثلاً إلى `deutsch-lernen-v33`).
    - اختبار `tests/sw_static_check.test.js` يتحقق من اسم الكاش تلقائياً.
    - إن غيّرت أي ملف مخزّن مؤقتاً (مثل `sync/*.js` أو الخطوط أو الأيقونات) دون ترقية `CACHE_NAME` سيفشل اختبار `tests/sw_cache_version.test.js` ويخبرك بالخطوة المطلوبة. بعد الترقية شغّل:
      ```bash

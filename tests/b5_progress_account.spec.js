@@ -17,7 +17,7 @@ const { test, expect } = require('@playwright/test');
  *  - No page/console/HTTP errors and no horizontal overflow.
  */
 const APP_URL = process.env.APP_URL || 'http://localhost:8000/';
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
 
 const PROGRESS = {
   obst: {

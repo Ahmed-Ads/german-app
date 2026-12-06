@@ -7547,7 +7547,7 @@ function showNoMaleVoiceWarningOnce(){
     banner.setAttribute('aria-live', 'polite');
     banner.innerHTML = `
       <div style="flex:1;min-width:0;line-height:1.4;">
-        ℹ️ <b>تنبيه:</b> لا يتوفر صوت ألماني رجالي على هذا الجهاز. يمكنك اختيار صوت بديل من الإحصائيات أو تثبيت صوت من إعدادات النظام.
+        <b>تنبيه:</b> لا يتوفر صوت ألماني رجالي على هذا الجهاز. يمكنك اختيار صوت بديل من الإحصائيات أو تثبيت صوت من إعدادات النظام.
       </div>
       <button id="dismissVoiceNoticeBtn" class="notice-dismiss-btn" type="button" aria-label="إغلاق التنبيه">✕</button>
     `;
@@ -7580,7 +7580,7 @@ function showOfflineVoiceWarningOnce(){
     banner.setAttribute('aria-live', 'polite');
     banner.innerHTML = `
       <div style="flex:1;min-width:0;line-height:1.4;">
-        🌐 <b>تنبيه:</b> الصوت الحالي يعتمد على الإنترنت وقد لا يعمل بدون شبكة. يُفضل تثبيت صوت محلي من إعدادات جهازك.
+        <b>تنبيه:</b> الصوت الحالي يعتمد على الإنترنت وقد لا يعمل بدون شبكة. يُفضل تثبيت صوت محلي من إعدادات جهازك.
       </div>
       <button id="dismissOfflineNoticeBtn" class="notice-dismiss-btn" type="button" aria-label="إغلاق التنبيه">✕</button>
     `;
@@ -7703,7 +7703,7 @@ function showUpdateBar() {
   bar.className = 'sw-update-bar';
   bar.setAttribute('role', 'status');
   bar.innerHTML = `
-    <span>🔄 يتوفر إصدار جديد من التطبيق.</span>
+    <span>يتوفر إصدار جديد من التطبيق.</span>
     <div style="display:flex;gap:8px;align-items:center;">
       <button type="button" id="swUpdateReloadBtn" class="sw-update-btn">تحديث الآن</button>
       <button type="button" id="swUpdateDismissBtn" class="sw-update-close" aria-label="إغلاق التنبيه">✕</button>
@@ -8341,6 +8341,121 @@ function triggerImportBackup(){
 }
 
 /* ---------- Enhanced Feedback Builder (Always includes Plural on Right & Wrong) ---------- */
+/* ======================= PHASE B6: TRAINING FRAME HELPERS ======================= */
+/* Focus-mode top bar: close button + 6px ink progress bar + tabular counter.
+   The close button keeps id="backBtn" so every existing handler still binds. */
+function exerciseTopBar(current, total, backLabel){
+  const cur = Math.max(0, Math.floor(Number(current) || 0));
+  const tot = Math.max(0, Math.floor(Number(total) || 0));
+  const pct = tot > 0 ? Math.max(0, Math.min(100, Math.round((cur / tot) * 100))) : 0;
+  const label = backLabel || 'إغلاق';
+  return `
+  <header class="ex-top">
+    <button class="ex-close" id="backBtn" type="button" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <div class="ex-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>
+    <span class="ex-count de" lang="de" dir="ltr">${cur} / ${tot}</span>
+    <span id="headGoalBtn" class="ex-goal-hidden" aria-hidden="true"><span class="goal-num">${getTodayCount()}/${getDailyGoal()}</span></span>
+  </header>`;
+}
+
+/* German answer text with the article in its article colour (600 weight). */
+function optionDeHtml(text){
+  const s = String(text == null ? '' : text);
+  if(/^(der|die|das)$/.test(s)) return `<span class="opt-art art-${s}">${s}</span>`;
+  const m = s.match(/^(der|die|das)\s+(.+)$/);
+  if(!m) return escapeHtml(s);
+  return `<span class="opt-art art-${m[1]}">${m[1]}</span> <span class="opt-word">${escapeHtml(m[2])}</span>`;
+}
+
+/* One answer box: caption above, box, message below. Caption/message stay
+   empty until the learner answers (see markAnswerOptions). */
+function optionItemHtml(value, index, opts){
+  opts = opts || {};
+  const isDe = opts.de !== false;
+  const cls = 'opt' + (isDe ? ' de' : '');
+  const attrs = isDe ? ' lang="de" dir="ltr"' : '';
+  const text = opts.plain ? escapeHtml(value) : optionDeHtml(value);
+  const kbd = opts.kbd ? ` <span class="kbd-key">${index + 1}</span>` : '';
+  return `<div class="opt-wrap"><div class="opt-caption" aria-hidden="true"></div><div class="${cls}"${attrs} data-val="${escapeAttr(value)}"><span>${text}</span>${kbd}</div><div class="opt-msg" aria-hidden="true"></div></div>`;
+}
+
+/* Correct/wrong: colour lives on the 2px border + caption + message only;
+   the box keeps its white background. */
+function markAnswerOptions(zone, correctVal, chosenEl, correctText){
+  if(!zone) return;
+  const opts = Array.from(zone.querySelectorAll('.opt'));
+  const correctEl = opts.find(o => o.getAttribute('data-val') === String(correctVal)) || null;
+  opts.forEach(o => {
+    o.classList.add('disabled');
+    if(o === correctEl) o.classList.add('correct');
+    else if(o === chosenEl) o.classList.add('wrong');
+  });
+  const pickedCorrect = !!(correctEl && chosenEl === correctEl);
+  function fill(el, caption, message, kind){
+    if(!el) return;
+    const wrap = el.closest ? el.closest('.opt-wrap') : null;
+    const host = wrap || el.parentNode;
+    if(!host) return;
+    const cap = host.querySelector('.opt-caption');
+    const msg = host.querySelector('.opt-msg');
+    if(cap){ cap.textContent = caption; cap.className = 'opt-caption is-' + kind; }
+    if(msg && message){ msg.textContent = message; msg.className = 'opt-msg is-' + kind; }
+  }
+  if(correctEl){
+    fill(correctEl, pickedCorrect ? 'صحيحة' : 'الصحيحة', pickedCorrect ? ('أحسنت! الكلمة: ' + correctText) : '', 'correct');
+  }
+  if(!pickedCorrect && chosenEl){
+    fill(chosenEl, 'خطأ', 'الإجابة الصحيحة: ' + correctText, 'wrong');
+  }
+}
+
+/* Result summary: ring + headline + chips + daily-goal bar (+ optional missed list). */
+function resultSummaryHtml(correct, total, opts){
+  opts = opts || {};
+  const c = Math.max(0, Math.floor(Number(correct) || 0));
+  const t = Math.max(0, Math.floor(Number(total) || 0));
+  const pct = t > 0 ? Math.round((c / t) * 100) : 0;
+  const R = 52;
+  const C = 2 * Math.PI * R;
+  const dash = Math.max(0, Math.min(C, (pct / 100) * C));
+  const headline = opts.headline || (pct >= 70 ? 'أحسنت' : 'واصل التدريب');
+  const sub = opts.sub || '';
+  const wrong = Math.max(0, t - c);
+  const goalDone = getTodayCount();
+  const goalTarget = getDailyGoal();
+  const goalPct = goalTarget > 0 ? Math.max(0, Math.min(100, Math.round((goalDone / goalTarget) * 100))) : 0;
+  const missed = Array.isArray(opts.missed) ? opts.missed : [];
+  const missedHtml = missed.length ? `
+    <div class="res-missed">
+      <h3 class="res-missed-title">كلمات تحتاج مراجعة</h3>
+      <ul class="res-missed-list">${missed.map(m => `<li>${m}</li>`).join('')}</ul>
+    </div>` : '';
+  return `
+    <div class="res-ring" role="img" aria-label="${c} / ${t} (${pct}%)">
+      <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+        <circle class="res-ring-track" cx="60" cy="60" r="${R}"></circle>
+        <circle class="res-ring-fill" cx="60" cy="60" r="${R}" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" style="stroke-linecap:${dash > 0 ? 'round' : 'butt'}"></circle>
+      </svg>
+      <div class="res-ring-inner">
+        <div class="res-ring-line"><span class="res-ring-score de" lang="de" dir="ltr">${c}</span><span class="res-ring-total de" lang="de" dir="ltr">/${t}</span></div>
+        <div class="res-ring-pct de" lang="de" dir="ltr">${pct}%</div>
+      </div>
+    </div>
+    <h2 class="res-headline">${escapeHtml(headline)}</h2>
+    ${sub ? `<p class="res-sub">${sub}</p>` : ''}
+    <div class="res-chips">
+      <span class="res-chip res-chip-ok">${c} صحيحة</span>
+      <span class="res-chip res-chip-bad">${wrong} تحتاج مراجعة</span>
+    </div>
+    <div class="res-goal">
+      <div class="res-goal-head"><span>هدف اليوم</span><span class="de" lang="de" dir="ltr">${goalDone} / ${goalTarget}</span></div>
+      <div class="res-goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${goalPct}"><span style="width:${goalPct}%"></span></div>
+    </div>
+    ${missedHtml}`;
+}
+
 function buildFeedbackHtml(w, cat, ok, correctText, isPluralMode, context){
   const safeCorrect = escapeHtml(correctText);
   let statusText = '';
@@ -8384,10 +8499,8 @@ function buildFeedbackHtml(w, cat, ok, correctText, isPluralMode, context){
 
   return `
     <div class="fb-box">
-      <div class="fb-status-line ${ok ? 'ok' : 'bad'}">
-        <span>${statusText}</span>
-        ${starHtml}
-      </div>
+      <div class="fb-status-line ${ok ? 'ok' : 'bad'}"><span>${statusText}</span></div>
+      ${starHtml ? `<div class="fb-star-row">${starHtml}</div>` : ''}
       ${pluralLine}
       ${verbPanelHtml || (noteLine(w) + sentenceLine(w))}
     </div>
@@ -8551,7 +8664,7 @@ function syncConfigured(){
   return !!(st && st.isConfigured);
 }
 
-function noteLine(w){ return w.note ? `<div class="fbnote">💡 ${escapeHtml(w.note)}</div>` : ''; }
+function noteLine(w){ return w.note ? `<div class="fbnote">${escapeHtml(w.note)}</div>` : ''; }
 
 const VERB_PRONOUNS = ['ich', 'du', 'er/sie/es', 'wir', 'ihr', 'sie/Sie'];
 
@@ -8579,7 +8692,7 @@ function renderVerbPanel(wordId){
     </tr>
   `).join('');
 
-  const noteBlock = (word && word.note) ? `<div class="fbnote verb-panel-note">💡 ${escapeHtml(word.note)}</div>` : '';
+  const noteBlock = (word && word.note) ? `<div class="fbnote verb-panel-note">${escapeHtml(word.note)}</div>` : '';
   const sentenceBlock = word ? sentenceLine(word) : '';
 
   return `
@@ -8846,7 +8959,6 @@ function renderConjExercise(){
         <span class="cat-sub"><span class="de" lang="de" dir="ltr">Verben Konjugation</span> · الأفعال وتصريفاتها</span>
       </div>
       <div class="qcard" style="text-align:center;padding:32px 16px;">
-        <div style="font-size:36px;margin-bottom:12px;">🔒</div>
         <div class="qmain" style="font-size:17px;line-height:1.6;font-weight:700;">تحتاج إلى التدرب على 3 أفعال على الأقل في أوضاع الكلمات أولاً لفتح اختبار التصريفات.</div>
         <div class="qsub" style="margin-top:8px;">تدرّب على بعض الأفعال في الاختيار من متعدد أو الكتابة أو الاستماع، ثم عد إلى هنا!</div>
         <div style="margin-top:20px;">
@@ -8886,18 +8998,13 @@ function renderConjExercise(){
         </div>` : '';
     app.innerHTML = `
       ${headerHtml(true, 'رجوع لأوضاع القسم')}
-      <div class="done-card">
-        <div class="done-icon">${score === totalVerbs ? '🌟' : score > 0 ? '🎉' : '💪'}</div>
-        <h2>اكتملت الجولة!</h2>
-        <div class="done-sub">${score} / ${totalVerbs} أفعال تم تصريفها بشكل مثالي (${pct}%)</div>
-        <div class="done-meta" style="margin-top:14px;font-size:14.5px;color:var(--color-text-secondary);line-height:1.5;">
-          <b>${mastered}</b> / <b>${cat.words.length}</b> فعلاً أتقنتَ تصريفه حتى الآن
-        </div>
+      <div class="done-card res-card">
+        ${resultSummaryHtml(score, totalVerbs, { headline: 'اكتملت الجولة!', sub: `<b>${mastered}</b> / <b>${cat.words.length}</b> فعلاً أتقنتَ تصريفه حتى الآن` })}
         ${missedHtml}
-        <div class="done-actions" style="margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-          ${missedList.length ? '<button class="primary-btn" id="conjRetryMissedBtn" style="padding:12px 24px;font-size:15px;font-weight:700;">تدرّب على الأفعال الخاطئة</button>' : ''}
-          <button class="primary-btn" id="conjNewRoundBtn" style="padding:12px 24px;font-size:15px;font-weight:700;">جولة جديدة</button>
-          <button class="backbtn" id="conjBackModesBtn" style="padding:12px 20px;font-size:15px;">رجوع لأوضاع القسم</button>
+        <div class="res-actions">
+          ${missedList.length ? '<button class="res-primary" id="conjRetryMissedBtn">تدرّب على الأفعال الخاطئة</button>' : ''}
+          <button class="res-primary" id="conjNewRoundBtn">جولة جديدة</button>
+          <button class="res-secondary" id="conjBackModesBtn">رجوع لأوضاع القسم</button>
         </div>
       </div>
     `;
@@ -8966,10 +9073,12 @@ function renderConjExercise(){
       ${qMain}
       ${qSub}
     </div>
+    <div class="ans-caption" id="conjCap" aria-live="polite"></div>
     <div class="write-row">
       <input type="text" id="conjIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="de" dir="ltr" inputmode="text" placeholder="..." />
       <button class="submit-btn" id="conjSub">تحقق <span class="kbd-key">↵</span></button>
     </div>
+    <div class="ans-msg" id="conjMsg" aria-live="polite"></div>
     <div class="feedback" id="fb" aria-live="polite"></div>
     <div class="next-row"><button class="next-btn" id="nextBtn">${nextLabel} <span class="kbd-key">↵</span></button></div>
   `;
@@ -9021,6 +9130,11 @@ function renderConjExercise(){
       </div>
     `;
     fb.innerHTML = fbHtml;
+    const cap = document.getElementById('conjCap');
+    const msg = document.getElementById('conjMsg');
+    if(cap){ cap.textContent = res.ok ? 'صحيحة' : 'خطأ'; cap.className = 'ans-caption is-' + (res.ok ? 'correct' : 'wrong'); }
+    if(msg){ msg.textContent = res.ok ? ('أحسنت! الكلمة: ' + res.expected) : ('الإجابة الصحيحة: ' + res.expected); msg.className = 'ans-msg is-' + (res.ok ? 'correct' : 'wrong'); }
+    input.classList.add(res.ok ? 'input-correct' : 'input-wrong');
     if(typeof input.blur === 'function') input.blur();
     input.disabled = true;
     submitBtn.disabled = true;
@@ -9443,7 +9557,56 @@ function render(){
   attachHeaderListeners();
 }
 
+function exerciseProgressForHeader(){
+  try {
+    if(typeof view === 'undefined' || !view) return null;
+    if(view.screen === 'flashcards'){
+      if(exState && exState.kind === 'flashcards'){
+        const total = exState.queue ? exState.queue.length : 0;
+        const cur = exState.pos >= total ? total : Math.min(total, (exState.pos || 0) + 1);
+        return { cur, total };
+      }
+      return { cur: 1, total: 1 };
+    }
+    if(view.screen !== 'exercise') return null;
+    if(view.mode === 'conj' && typeof conjState !== 'undefined' && conjState){
+      const total = (conjState.sessionIndices ? conjState.sessionIndices.length : 0) * 4;
+      const step = (conjState.currentIndex || 0) * 4 + (conjState.currentStage || 1);
+      return { cur: conjState.done ? total : Math.min(total, step), total };
+    }
+    if(exState && exState.kind === 'catReview'){
+      const total = exState.totalQ || 0;
+      const answered = (exState.pos || 0) * 2 + (exState.stage || 0);
+      return { cur: Math.min(total, answered + 1), total };
+    }
+    if(exState && (exState.kind === 'globalStep' || exState.kind === 'diffStep' || exState.kind === 'srsStep' || exState.kind === 'starStep')){
+      const total = exState.queue ? exState.queue.length : 0;
+      const cur = exState.pos >= total ? total : Math.min(total, (exState.pos || 0) + 1);
+      return { cur, total };
+    }
+    if(exState && exState.mode === 'quiz' && exState.queue){
+      const total = exState.queue.length;
+      const cur = exState.pos >= total ? total : Math.min(total, (exState.pos || 0) + 1);
+      return { cur, total };
+    }
+    if(exState && exState.catId && exState.mode && exState.idx !== undefined){
+      const cat = CATEGORIES.find(c => c.id === exState.catId);
+      if(cat){
+        const th = threshFor(exState.mode);
+        const unlocked = unlockedIndices(cat.id, exState.mode);
+        const done = unlocked.filter(i => getWordCount(cat.id, exState.mode, i) >= th).length;
+        return { cur: done, total: unlocked.length };
+      }
+    }
+    return { cur: 1, total: 1 };
+  } catch(e) { return null; }
+}
+
 function headerHtml(showBack, backTo){
+  if(showBack){
+    const prog = exerciseProgressForHeader();
+    if(prog) return exerciseTopBar(prog.cur, prog.total, backTo);
+  }
   const s = displayStreak();
   const sLabel = streakUnit(s);
   const todayC = getTodayCount();
@@ -9455,7 +9618,7 @@ function headerHtml(showBack, backTo){
     </div>
     <div class="head-actions">
       <div class="goal-badge" id="headGoalBtn" title="الهدف اليومي (اضغط لتعديل الهدف)">
-        <span>🎯</span>
+        <span></span>
         <span class="goal-num">${todayC}/${goalC}</span>
       </div>
       <div class="streak-badge" id="headStreakBtn" title="السلسلة اليومية والإحصائيات">
@@ -9594,6 +9757,7 @@ function renderHome(){
             ${miniSpeak(wodFull)}
           </div>
           <p class="word-de"><span class="word-art ${artClass}">${escapeHtml(wod.word.a || '')}</span> ${escapeHtml(wod.word.n || '')}</p>
+          ${wod.word.pl ? `<p class="word-plural"><span class="word-plural-label">الجمع:</span> <span class="de" lang="de" dir="ltr">${escapeHtml(wod.word.pl)}</span></p>` : ''}
           <p class="word-ar">${escapeHtml(wod.word.ar || '')}</p>
           ${wod.word.s ? `<p class="word-sentence de" lang="de" dir="ltr">${escapeHtml(wod.word.s)}</p>` : ''}
           ${wod.word.sar ? `<p class="word-sentence-ar">${escapeHtml(wod.word.sar)}</p>` : ''}
@@ -10072,19 +10236,19 @@ function renderSyncBoxHtml() {
       <div class="sync-status-badge sync-status-inactive">غير مسجل الدخول</div>
       <p class="sync-desc">سجّل الدخول بحساب Google لمزامنة تقدمك تلقائياً وبأمان عبر جميع أجهزتك دون فقدان أي كلمة.</p>
       <div class="sync-actions">
-        <button type="button" class="sync-btn sync-btn-primary" id="syncSignInBtn" data-action="sync-signin" aria-label="تسجيل الدخول باستخدام Google">🔑 تسجيل الدخول باستخدام Google</button>
+        <button type="button" class="sync-btn sync-btn-primary" id="syncSignInBtn" data-action="sync-signin" aria-label="تسجيل الدخول باستخدام Google">تسجيل الدخول باستخدام Google</button>
       </div>
     `;
   } else {
     let stateBadge = '';
     if (state === 'SYNCED') {
-      stateBadge = '<span class="sync-status-badge sync-status-ok">🟢 متزامن مع السحابة</span>';
+      stateBadge = '<span class="sync-status-badge sync-status-ok">متزامن مع السحابة</span>';
     } else if (state === 'SYNCING') {
-      stateBadge = '<span class="sync-status-badge sync-status-working">🔄 جاري المزامنة...</span>';
+      stateBadge = '<span class="sync-status-badge sync-status-working">جاري المزامنة...</span>';
     } else if (state === 'OFFLINE') {
-      stateBadge = '<span class="sync-status-badge sync-status-offline">📡 غير متصل بالإنترنت (محفوظ محلياً)</span>';
+      stateBadge = '<span class="sync-status-badge sync-status-offline">غير متصل بالإنترنت (محفوظ محلياً)</span>';
     } else {
-      stateBadge = '<span class="sync-status-badge sync-status-error">⚠️ تعذر الاتصال بالسحابة</span>';
+      stateBadge = '<span class="sync-status-badge sync-status-error">تعذر الاتصال بالسحابة</span>';
     }
 
     const lastTimeStr = status.lastSyncTime ? new Date(status.lastSyncTime).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'غير محدد';
@@ -10093,25 +10257,25 @@ function renderSyncBoxHtml() {
     contentHtml = `
       <div class="sync-user-row">
         <div class="sync-user-info">
-          <div class="sync-user-name">👤 ${escapeHtml(userLabel)}</div>
+          <div class="sync-user-name">${escapeHtml(userLabel)}</div>
           <div class="sync-meta">${stateBadge} <span class="sync-time">آخر مزامنة: ${escapeHtml(lastTimeStr)}</span></div>
         </div>
       </div>
-      ${status.lastError ? `<div class="sync-error-banner">⚠️ ${escapeHtml(status.lastError)}</div>` : ''}
+      ${status.lastError ? `<div class="sync-error-banner">${escapeHtml(status.lastError)}</div>` : ''}
       <div class="sync-actions">
-        <button type="button" class="sync-btn" id="syncNowBtn" data-action="sync-now" aria-label="مزامنة التقدم الآن">🔄 مزامنة الآن</button>
-        <button type="button" class="sync-btn sync-btn-danger" id="syncSignOutBtn" data-action="sync-signout" aria-label="تسجيل الخروج">🚪 تسجيل الخروج</button>
-        <button type="button" class="sync-btn sync-btn-subtle" id="syncDeleteBtn" data-action="sync-delete" aria-label="حذف بياناتي من السحابة">🗑️ حذف بياناتي من السحابة</button>
+        <button type="button" class="sync-btn sync-btn-primary" id="syncNowBtn" data-action="sync-now" aria-label="مزامنة التقدم الآن">مزامنة الآن</button>
+        <button type="button" class="sync-btn sync-btn-danger" id="syncSignOutBtn" data-action="sync-signout" aria-label="تسجيل الخروج">تسجيل الخروج</button>
+        <button type="button" class="sync-btn sync-btn-subtle" id="syncDeleteBtn" data-action="sync-delete" aria-label="حذف بياناتي من السحابة">حذف بياناتي من السحابة</button>
       </div>
     `;
   }
 
   return `
     <div class="sync-box" id="syncBox">
-      <div style="font-weight:700;font-size:15px;margin-bottom:4px;">☁️ الحساب والمزامنة السحابية (اختياري)</div>
+      <div class="b5-box-title">الحساب والمزامنة السحابية (اختياري)</div>
       <div style="font-size:12.5px;color:var(--color-text-secondary);margin-bottom:10px;">مزامنة تقدمك تلقائياً وبأمان عبر أجهزتك المختلفة دون التأثير على عمل التطبيق بدون إنترنت:</div>
       ${contentHtml}
-      <div class="sync-privacy-note">🔒 <b>ملاحظة الخصوصية:</b> التطبيق يحفظ فقط أرقام مؤشرات الكلمات المتقنة ونقاط الإتقان وسجل التكرار المتباعد المرتبط بمعرّف حسابك (UID). لا يتم إرسال أو تخزين أي كلمات سرية أو رسائل أو نصوص خاصة في السحابة إطلاقاً.</div>
+      <div class="sync-privacy-note"><b>ملاحظة الخصوصية:</b> التطبيق يحفظ فقط أرقام مؤشرات الكلمات المتقنة ونقاط الإتقان وسجل التكرار المتباعد المرتبط بمعرّف حسابك (UID). لا يتم إرسال أو تخزين أي كلمات سرية أو رسائل أو نصوص خاصة في السحابة إطلاقاً.</div>
     </div>
   `;
 }
@@ -10190,7 +10354,7 @@ function goalChooserHtml(){
   return `
     <div class="goal-btns b5-goal-list">
       ${[10, 20, 30, 50].map(g => `
-        <button class="goal-sel-btn ${getDailyGoal()===g ? 'active' : ''}" data-action="set-daily-goal" data-goal="${g}" aria-pressed="${getDailyGoal()===g ? 'true' : 'false'}">${g} كلمة</button>
+        <button class="goal-option goal-sel-btn ${getDailyGoal()===g ? 'active' : ''}" data-action="set-daily-goal" data-goal="${g}" aria-pressed="${getDailyGoal()===g ? 'true' : 'false'}">${g} كلمة</button>
       `).join('')}
     </div>`;
 }
@@ -10202,20 +10366,20 @@ function backupBoxHtml(){
   return `
     ${showBackupBanner ? `
       <div class="backup-reminder-banner" id="backupReminderBanner">
-        <span>⚠️ تذكير: لم تقم بتصدير نسخة احتياطية لتقدمك منذ أكثر من 14 يومًا. يُنصح بتحميل نسخة لحفظ تقدمك.</span>
+        <span>تذكير: لم تقم بتصدير نسخة احتياطية لتقدمك منذ أكثر من 14 يومًا. يُنصح بتحميل نسخة لحفظ تقدمك.</span>
         <button type="button" id="dismissBackupReminderBtn" aria-label="تذكيري لاحقًا">✕</button>
       </div>
     ` : ''}
     <div class="backup-box">
-      <div class="b5-box-title">💾 النسخ الاحتياطي ونقل التقدّم</div>
+      <div class="b5-box-title">النسخ الاحتياطي ونقل التقدّم</div>
       <p class="b5-muted">احفظ بيانات تقدمك وسلسلتك في ملف خارجي لنقله إلى جهاز آخر أو استعادته لاحقاً:</p>
       <div class="backup-actions">
-        <button class="backup-btn" id="exportBtnStats">📥 تصدير نسخة احتياطية (JSON)</button>
-        <button class="backup-btn" id="importBtnStats">📤 استعادة نسخة سابقة (JSON)</button>
+        <button class="backup-btn" id="exportBtnStats">تصدير نسخة احتياطية (JSON)</button>
+        <button class="backup-btn" id="importBtnStats">استعادة نسخة سابقة (JSON)</button>
       </div>
       <div class="b5-box-note">
-        <div>🔒 حماية التخزين الدائم: ${isStoragePersisted ? 'ممنوحة من المتصفح ✅' : 'غير مضمونة (طلب اختياري للمتصفح، وخاصة في Safari إن لم يكن التطبيق مثبتًا)'}</div>
-        <div>📅 آخر تصدير للنسخة الاحتياطية: ${lastBackupDisplay}</div>
+        <div>حماية التخزين الدائم: ${isStoragePersisted ? 'ممنوحة من المتصفح' : 'غير مضمونة (طلب اختياري للمتصفح، وخاصة في Safari إن لم يكن التطبيق مثبتًا)'}</div>
+        <div>آخر تصدير للنسخة الاحتياطية: ${lastBackupDisplay}</div>
       </div>
     </div>`;
 }
@@ -10269,7 +10433,7 @@ function attachAccountControls(){
       const sm = typeof window !== 'undefined' ? window.syncManager : null;
       const st = sm && typeof sm.getStatus === 'function' ? sm.getStatus() : { isConfigured: false, user: null };
       const isSignedIn = st.isConfigured && !!st.user;
-      let msg = 'هل أنت متأكد من تصفير كافة بياناتك؟\n\nسيتم حذف:\n- تقدّم جميع الأقسام (' + CATEGORIES.length + ' قسماً)\n- السلسلة اليومية والإحصائيات بالكامل\n- بنك الكلمات المفضلة ⭐\n- جدولة المراجعة الذكية (SRS)\n- الهدف اليومي';
+      let msg = 'هل أنت متأكد من تصفير كافة بياناتك؟\n\nسيتم حذف:\n- تقدّم جميع الأقسام (' + CATEGORIES.length + ' قسماً)\n- السلسلة اليومية والإحصائيات بالكامل\n- بنك الكلمات المفضلة \n- جدولة المراجعة الذكية (SRS)\n- الهدف اليومي';
       if(isSignedIn){
         msg += '\n\nسيتم أيضاً حذف نسختك السحابية بالكامل لمنع استرجاع البيانات القديمة.';
       } else {
@@ -10279,7 +10443,7 @@ function attachAccountControls(){
         try {
           const ok = await resetAllProgress();
           if(ok === false) return;
-          showToast('تم تصفير جميع بيانات التقدم بنجاح 🔄');
+          showToast('تم تصفير جميع بيانات التقدم بنجاح ');
           render();
         } catch(err){
           const errMsg = 'فشل حذف البيانات من السحابة: ' + (err && err.message ? err.message : 'خطأ غير معروف');
@@ -10332,7 +10496,7 @@ function attachAccountControls(){
       if(syncNowBtn.disabled) return;
       syncNowBtn.disabled = true;
       try {
-        showToast('جاري مزامنة التقدم مع السحابة... 🔄');
+        showToast('جاري مزامنة التقدم مع السحابة... ');
         await window.syncManager.syncNow();
         const sm = window.syncManager;
         const errState = window.SYNC_STATES ? window.SYNC_STATES.ERROR : 'ERROR';
@@ -10586,13 +10750,13 @@ function renderAccountSub(sub){
   } else if(sub === 'voice'){
     content = `
       <div class="voice-box">
-        <div class="b5-box-title">🔊 إعدادات الصوت (نطق المفردات)</div>
+        <div class="b5-box-title">إعدادات الصوت (نطق المفردات)</div>
         <p class="b5-muted">تفضيل الصوت الألماني الرجالي تلقائياً مع إمكانية اختيار الصوت المناسب لجهازك:</p>
         <div class="voice-controls">
           <select class="voice-select" id="voiceSelect" aria-label="اختيار الصوت الألماني" data-action="change-voice">
             ${voice.optionsHtml}
           </select>
-          <button class="voice-test-btn" id="voiceTestBtn" data-action="test-voice" type="button" aria-label="تجربة الصوت">🔊 تجربة الصوت</button>
+          <button class="voice-test-btn" id="voiceTestBtn" data-action="test-voice" type="button" aria-label="تجربة الصوت">تجربة الصوت</button>
         </div>
         <div id="voiceStatusMsg" class="b5-voice-status">${voice.statusText}</div>
       </div>`;
@@ -10902,7 +11066,7 @@ function renderExercise(){
       ${headerHtml(true,'رجوع لأوضاع القسم')}
       <div class="cat-title"><h2>${cat.ar}</h2><span class="cat-sub">${modeLabel(mode)} · <span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span></div>
       <div class="done-card">
-        <h2>🌟 أتقنت أهم ${core} كلمة في هذا القسم!</h2>
+        <h2>أتقنت أهم ${core} كلمة في هذا القسم!</h2>
         <p>تقدر تكمّل الـ${words.length-core} كلمة الإضافية دلوقتي، أو تنتقل للقسم اللي بعده وترجع تكمّلهم في أي وقت — تقدمك محفوظ.</p>
       </div>
       <div class="next-row" style="flex-direction:column;gap:10px;">
@@ -10934,7 +11098,7 @@ function renderExercise(){
       ${headerHtml(true,'رجوع للأقسام')}
       <div class="cat-title"><h2>${cat.ar}</h2><span class="cat-sub"><span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span></div>
       <div class="done-card">
-        <h2>🎉 أتقنت كل كلمات هذا القسم في هذا التمرين</h2>
+        <h2>أتقنت كل كلمات هذا القسم في هذا التمرين</h2>
         <p>جرّب وضعًا آخر لنفس القسم أو انتقل إلى قسم جديد.</p>
       </div>
       <div class="next-row"><button class="backbtn" id="toModes">أوضاع أخرى لهذا القسم</button></div>
@@ -10974,11 +11138,10 @@ function renderQuiz(cat){
     app.innerHTML = `
       ${headerHtml(true,'رجوع لأوضاع القسم')}
       <div class="cat-title"><h2>${cat.ar}</h2><span class="cat-sub">نتيجة اختبار القسم · <span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span></div>
-      <div class="done-card">
-        <h2>${exState.correct} / ${total} إجابة صحيحة (${pct}%)</h2>
-        <p>${exState.wrongCount ? `${exState.wrongCount} كلمة رجعت للتدريب العادي (MCQ/كتابة) في هذا القسم عشان تراجعها.` : 'ممتاز! أجبت صح على كل كلمات القسم 🎉'}</p>
+      <div class="done-card res-card">
+        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة رجعت للتدريب العادي (MCQ/كتابة) في هذا القسم عشان تراجعها.` : 'ممتاز! أجبت صح على كل كلمات القسم' })}
+        <div class="res-actions"><button class="res-primary" id="retryQuiz">إعادة اختبار القسم</button></div>
       </div>
-      <div class="next-row"><button class="backbtn" id="retryQuiz">إعادة اختبار القسم</button></div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'modes'}));
     document.getElementById('retryQuiz').addEventListener('click', ()=>{ exState = null; renderExercise(); });
@@ -11005,7 +11168,7 @@ function renderQuiz(cat){
       <div class="qlabel">ما هي الكلمة الألمانية الصحيحة؟</div>
       <div class="qmain">${escapeHtml(w.ar)}</div>
     </div>
-    <div class="options">${options.map(o=>`<div class="opt de" lang="de" dir="ltr" data-val="${escapeAttr(o)}">${escapeHtml(o)}</div>`).join('')}</div>
+    <div class="options">${options.map((o,i)=>optionItemHtml(o,i,{de:true,kbd:true})).join('')}</div>
     <div class="feedback" id="fb" aria-live="polite"></div>
     <div class="next-row"><button class="next-btn" id="nextBtn">${exState.pos+1 < total ? 'التالي ←' : 'عرض النتيجة'}</button></div>
   `;
@@ -11015,11 +11178,7 @@ function renderQuiz(cat){
       exState.answered = true;
       const chosen = el.dataset.val;
       const ok = chosen === correctText;
-      zone.querySelectorAll('.opt').forEach(o=>{
-        o.classList.add('disabled');
-        if(o.dataset.val === correctText) o.classList.add('correct');
-        else if(o === el) o.classList.add('wrong');
-      });
+      markAnswerOptions(zone, correctText, el, correctText);
       if(ok){ exState.correct++; }
       else { exState.wrongCount++; reinforceWord(cat.id, idx); }
       recordActivity(ok);
@@ -11112,7 +11271,7 @@ function renderGlobalReviewStep(actualMode){
   if(queue.length === 0){
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
-      <div class="cat-title"><h2>🔁 مراجعة شاملة</h2></div>
+      <div class="cat-title"><h2>مراجعة شاملة</h2></div>
       <div class="done-card"><h2>لسه مفيش كلمات كفاية للمراجعة</h2><p>ابدأ تدرّب على أي قسم الأول (وجاوب صح على شوية كلمات)، وبعدين ارجع هنا تراجعها كلها مع بعض.</p></div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11124,14 +11283,13 @@ function renderGlobalReviewStep(actualMode){
     const pct = Math.round((exState.correct / total) * 100);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
-      <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
-      <div class="done-card">
-        <h2>${exState.correct} / ${total} إجابة صحيحة (${pct}%)</h2>
-        <p>${exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي في قسمها عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة 🎉'}</p>
-      </div>
-      <div class="next-row" style="flex-direction:column;gap:10px;">
-        <button class="backbtn" id="retryG" style="width:100%;">إعادة المراجعة بنفس الوضع</button>
-        <button class="backbtn" id="toGModes" style="width:100%;">رجوع لاختيار الوضع</button>
+      <div class="cat-title"><h2>مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
+      <div class="done-card res-card">
+        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي في قسمها عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة' })}
+        <div class="res-actions">
+          <button class="res-primary" id="retryG">إعادة المراجعة بنفس الوضع</button>
+          <button class="res-secondary" id="toGModes">رجوع لاختيار الوضع</button>
+        </div>
       </div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11146,7 +11304,7 @@ function renderGlobalReviewStep(actualMode){
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>🔁 مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">وضع ${modeLabel(actualMode)} · كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
+    <div class="cat-title"><h2>مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">وضع ${modeLabel(actualMode)} · كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11203,8 +11361,8 @@ function renderDifficultStep(actualMode){
   if(queue.length === 0){
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
-      <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2></div>
-      <div class="done-card"><h2>مفيش كلمات صعبة دلوقتي في وضع ${modeLabel(actualMode)} 🎉</h2><p>كل الكلمات اللي جربتها في الوضع ده متقنها كويس، أو لسه ماجربتش أي كلمة فيه خالص. كمّل تدريب عادي وارجع هنا لما تلاقي كلمات بتغلط فيها.</p></div>
+      <div class="cat-title"><h2>بنك الكلمات الصعبة</h2></div>
+      <div class="done-card"><h2>مفيش كلمات صعبة دلوقتي في وضع ${modeLabel(actualMode)} </h2><p>كل الكلمات اللي جربتها في الوضع ده متقنها كويس، أو لسه ماجربتش أي كلمة فيه خالص. كمّل تدريب عادي وارجع هنا لما تلاقي كلمات بتغلط فيها.</p></div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
     return;
@@ -11215,14 +11373,13 @@ function renderDifficultStep(actualMode){
     const pct = Math.round((exState.correct / total) * 100);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
-      <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
-      <div class="done-card">
-        <h2>${exState.correct} / ${total} إجابة صحيحة (${pct}%)</h2>
-        <p>${exState.wrongCount ? `${exState.wrongCount} كلمة لسه محتاجة شغل أكتر — هتفضل في البنك لحد ما تتقنها.` : 'جامد! ذاكرت كل الكلمات الصعبة صح 🎉'}</p>
-      </div>
-      <div class="next-row" style="flex-direction:column;gap:10px;">
-        <button class="backbtn" id="retryD" style="width:100%;">إعادة المراجعة بنفس الوضع</button>
-        <button class="backbtn" id="toDModes" style="width:100%;">رجوع لاختيار الوضع</button>
+      <div class="cat-title"><h2>بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
+      <div class="done-card res-card">
+        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة لسه محتاجة شغل أكتر — هتفضل في البنك لحد ما تتقنها.` : 'جامد! ذاكرت كل الكلمات الصعبة صح' })}
+        <div class="res-actions">
+          <button class="res-primary" id="retryD">إعادة المراجعة بنفس الوضع</button>
+          <button class="res-secondary" id="toDModes">رجوع لاختيار الوضع</button>
+        </div>
       </div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11237,7 +11394,7 @@ function renderDifficultStep(actualMode){
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>🎯 بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">وضع ${modeLabel(actualMode)} · كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
+    <div class="cat-title"><h2>بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">وضع ${modeLabel(actualMode)} · كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11262,11 +11419,10 @@ function renderReviewScreen(opts){
     app.innerHTML = `
       ${headerHtml(true, opts.backLabel)}
       <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة المراجعة</span></div>
-      <div class="done-card">
-        <h2>${exState.correct} / ${exState.totalQ} إجابة صحيحة (${pct}%)</h2>
-        <p>${exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة في المراجعة 🎉'}</p>
+      <div class="done-card res-card">
+        ${resultSummaryHtml(exState.correct, exState.totalQ, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة في المراجعة' })}
+        <div class="res-actions"><button class="res-primary" id="retryReview">إعادة المراجعة</button></div>
       </div>
-      <div class="next-row"><button class="backbtn" id="retryReview">إعادة المراجعة</button></div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen: opts.backScreen}));
     document.getElementById('retryReview').addEventListener('click', opts.rebuild);
@@ -11305,14 +11461,14 @@ function renderReviewScreen(opts){
     const options = shuffle([correctText, ...distractors]);
     const willBeLastStep = !cat.hasArticles && isLast;
     const srcTag = item.sources && item.sources.length
-      ? `<div style="font-size:12px;color:var(--color-text-secondary);margin-top:6px;">📍 اتعلمتها في: ${item.sources.map(modeLabel).join(' + ')}</div>` : '';
+      ? `<div style="font-size:12px;color:var(--color-text-secondary);margin-top:6px;">اتعلمتها في: ${item.sources.map(modeLabel).join(' + ')}</div>` : '';
     zone.innerHTML = `
       <div class="qcard">
         <div class="qlabel">ما هي الكلمة الألمانية الصحيحة؟</div>
         <div class="qmain">${escapeHtml(w.ar)}</div>
         ${srcTag}
       </div>
-      <div class="options">${options.map(o=>`<div class="opt de" lang="de" dir="ltr" data-val="${escapeAttr(o)}">${escapeHtml(o)}</div>`).join('')}</div>
+      <div class="options">${options.map((o,i)=>optionItemHtml(o,i,{de:true,kbd:true})).join('')}</div>
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">${willBeLastStep ? 'عرض النتيجة' : 'التالي ←'}</button></div>
     `;
@@ -11322,11 +11478,7 @@ function renderReviewScreen(opts){
         exState.answered = true;
         const chosen = el.dataset.val;
         const ok = chosen === correctText;
-        zone.querySelectorAll('.opt').forEach(o=>{
-          o.classList.add('disabled');
-          if(o.dataset.val === correctText) o.classList.add('correct');
-          else if(o === el) o.classList.add('wrong');
-        });
+        markAnswerOptions(zone, correctText, el, correctText);
         if(ok){ exState.correct++; } else { exState.wrongCount++; reinforceWord(cat.id, idx); }
         recordActivity(ok);
         refreshGoalDisplay();
@@ -11335,9 +11487,9 @@ function renderReviewScreen(opts){
         if(cat && (!cat.hasArticles || cat.id === 'verben') && typeof renderVerbPanel === 'function'){
           fb.innerHTML = buildFeedbackHtml(w, cat, ok, correctText, false);
         } else {
-          fb.innerHTML = (ok ? `إجابة صحيحة! ${escapeHtml(correctText)}` : `إجابة غير صحيحة، الصحيحة هي: ${escapeHtml(correctText)}`) + noteLine(w) + sentenceLine(w);
+          fb.innerHTML = `<div class="fb-box"><div class="fb-status-line ${ok?'ok':'bad'}"><span></span></div>${noteLine(w) + sentenceLine(w)}</div>`;
         }
-        fb.className = 'feedback ' + (ok?'ok':'bad');
+        fb.className = 'feedback';
         document.getElementById('nextBtn').classList.add('show');
       });
     });
@@ -11355,7 +11507,7 @@ function renderReviewScreen(opts){
       <div class="qmain de" lang="de" dir="ltr">${escapeHtml(w.a)} ${escapeHtml(w.n)}</div>
       <div class="qsub">${escapeHtml(w.ar)}</div>
     </div>
-    <div class="options">${options.map(o=>`<div class="opt ${o===NO_PLURAL_LABEL?'':'de'}" ${o===NO_PLURAL_LABEL?'':'lang="de" dir="ltr" '}data-val="${escapeAttr(o)}">${escapeHtml(o)}</div>`).join('')}</div>
+    <div class="options">${options.map((o,i)=>optionItemHtml(o,i,{de:o!==NO_PLURAL_LABEL,kbd:false})).join('')}</div>
     <div class="feedback" id="fb" aria-live="polite"></div>
     <div class="next-row"><button class="next-btn" id="nextBtn">${isLast ? 'عرض النتيجة' : 'التالي ←'}</button></div>
   `;
@@ -11365,16 +11517,12 @@ function renderReviewScreen(opts){
       exState.answered = true;
       const chosen = el.dataset.val;
       const ok = chosen === correctText;
-      zone.querySelectorAll('.opt').forEach(o=>{
-        o.classList.add('disabled');
-        if(o.dataset.val === correctText) o.classList.add('correct');
-        else if(o === el) o.classList.add('wrong');
-      });
+      markAnswerOptions(zone, correctText, el, correctText);
       if(ok){ exState.correct++; } else { exState.wrongCount++; if(w.pl) reinforcePlural(cat.id, idx); }
       speak(w.pl || w.n);
       const fb = document.getElementById('fb');
-      fb.innerHTML = (ok ? `إجابة صحيحة! ${escapeHtml(correctText)}` : `إجابة غير صحيحة، الصحيحة هي: ${escapeHtml(correctText)}`) + noteLine(w) + sentenceLine(w);
-      fb.className = 'feedback ' + (ok?'ok':'bad');
+      fb.innerHTML = `<div class="fb-box"><div class="fb-status-line ${ok?'ok':'bad'}"><span></span></div>${noteLine(w) + sentenceLine(w)}</div>`;
+      fb.className = 'feedback';
       document.getElementById('nextBtn').classList.add('show');
     });
   });
@@ -11411,12 +11559,10 @@ function renderFlashcards(){
         <h2>${cat.ar}</h2>
         <span class="cat-sub">البطاقات التعليمية · تم إنهاء المجموعة</span>
       </div>
-      <div class="done-card">
-        <h2>أحسنت! راجعت كل بطاقات القسم 🎉</h2>
-        <p>الكلمات المتقنة: ${exState.known} · الكلمات المكررة: ${exState.repeated}</p>
-      </div>
-      <div class="next-row">
-        <button class="backbtn" id="restartFc">إعادة البطاقات</button>
+      <div class="done-card res-card">
+        <h2 class="res-headline">أحسنت! راجعت كل بطاقات القسم</h2>
+        <p class="res-sub">الكلمات المتقنة: ${exState.known} · الكلمات المكررة: ${exState.repeated}</p>
+        <div class="res-actions"><button class="res-primary" id="restartFc">إعادة البطاقات</button></div>
       </div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'modes', catId: cat.id}));
@@ -11445,22 +11591,22 @@ function renderFlashcards(){
         <!-- Front -->
         <div class="fc-face fc-front">
           <div style="margin-bottom:12px;">${gTag}</div>
-          <div class="de" lang="de" dir="ltr" style="font-size:32px;font-weight:700;margin-bottom:10px;">${escapeHtml(fullDe)}</div>
-          ${w.pl ? `<div style="font-size:14px;color:var(--color-text);font-weight:700;margin-bottom:10px;">الجمع: ${escapeHtml(w.pl)}</div>` : ''}
+          <div class="de fc-word" lang="de" dir="ltr">${escapeHtml(fullDe)}</div>
+          ${w.pl ? `<div class="fc-plural">الجمع: ${escapeHtml(w.pl)}</div>` : ''}
           <div style="display:flex;gap:10px;align-items:center;">
             ${miniSpeak(fullDe)}
             <button class="star-btn ${isSt ? 'starred' : ''}" data-action="toggle-star-flashcard" data-cat="${escapeAttr(cat.id)}" data-idx="${item.idx}" title="${isSt ? 'إزالة من المفضلة' : 'حفظ الكلمة في المفضلة'}" aria-pressed="${isSt ? 'true' : 'false'}" aria-label="${isSt ? 'إزالة من المفضلة' : 'حفظ الكلمة في المفضلة'}">${starGlyph()}</button>
           </div>
-          <div class="fc-hint">اضغط على البطاقة أو [Space] للقلب واكتشاف المعنى</div>
+          <div class="fc-hint"><span class="fc-hint-phone">اضغط على البطاقة لقلبها</span><span class="fc-hint-desktop">اضغط <span class="kbd-key">Space</span> لقلب البطاقة</span></div>
         </div>
         <!-- Back -->
         <div class="fc-face fc-back ${cat.id === 'verben' ? 'fc-back-verb' : ''}">
           ${cat.id === 'verben' && typeof renderVerbPanel === 'function' ? `
-            <div style="font-size:24px;font-weight:700;color:var(--color-text);margin-bottom:6px;">${escapeHtml(w.ar)}</div>
+            <div class="fc-back-word fc-back-word-verb">${escapeHtml(w.ar)}</div>
             ${renderVerbPanel(w.id)}
           ` : `
-            <div style="font-size:26px;font-weight:700;color:var(--color-text);margin-bottom:8px;">${escapeHtml(w.ar)}</div>
-            ${w.note ? `<div class="fbnote" style="margin-bottom:8px;">💡 ${escapeHtml(w.note)}</div>` : ''}
+            <div class="fc-back-word">${escapeHtml(w.ar)}</div>
+            ${w.note ? `<div class="fbnote" style="margin-bottom:8px;">${escapeHtml(w.note)}</div>` : ''}
             ${w.s ? `
               <div class="fb-sentence" style="max-width:380px;">
                 <div class="fb-sentence-de de" lang="de" dir="ltr">${escapeHtml(w.s)} ${miniSpeak(w.s)}</div>
@@ -11473,8 +11619,8 @@ function renderFlashcards(){
     </div>
 
     <div class="fc-controls">
-      <button class="fc-btn know" id="fcKnowBtn">✅ أعرفها <span class="kbd-key">1</span></button>
-      <button class="fc-btn repeat" id="fcRepeatBtn">🔄 أحتاج مراجعتها <span class="kbd-key">2</span></button>
+      <button class="fc-btn repeat" id="fcRepeatBtn">أحتاج مراجعتها <span class="kbd-key">2</span></button>
+      <button class="fc-btn know" id="fcKnowBtn">أعرفها <span class="kbd-key">1</span></button>
     </div>
   `;
 
@@ -11569,8 +11715,8 @@ function renderSrsReviewStep(){
   if(queue.length === 0){
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
-      <div class="cat-title"><h2>📅 مراجعة اليوم الذكية (SRS)</h2></div>
-      <div class="done-card"><h2>مفيش كلمات مستحقة للمراجعة دلوقتي 🎉</h2><p>كل الكلمات راجعتها في موعدها المحدد، استمر في تدريبك اليومي وسيتم جدولة مراجعات جديدة تلقائيًا.</p></div>
+      <div class="cat-title"><h2>مراجعة اليوم الذكية (SRS)</h2></div>
+      <div class="done-card"><h2>مفيش كلمات مستحقة للمراجعة دلوقتي </h2><p>كل الكلمات راجعتها في موعدها المحدد، استمر في تدريبك اليومي وسيتم جدولة مراجعات جديدة تلقائيًا.</p></div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
     return;
@@ -11581,12 +11727,11 @@ function renderSrsReviewStep(){
     const pct = Math.round((exState.correct / total) * 100);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
-      <div class="cat-title"><h2>📅 مراجعة اليوم الذكية (SRS)</h2></div>
-      <div class="done-card">
-        <h2>${exState.correct} / ${total} إجابة صحيحة (${pct}%)</h2>
-        <p>${exState.wrongCount ? `${exState.wrongCount} كلمة ستحتاج مراجعة قريبة لترسيخها.` : 'ممتاز! راجعت كل كلمات اليوم بنجاح وثبتت في الذاكرة 🎉'}</p>
+      <div class="cat-title"><h2>مراجعة اليوم الذكية (SRS)</h2></div>
+      <div class="done-card res-card">
+        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة ستحتاج مراجعة قريبة لترسيخها.` : 'ممتاز! راجعت كل كلمات اليوم بنجاح وثبتت في الذاكرة' })}
+        <div class="res-actions"><button class="res-secondary" id="toHomeSrs">رجوع للرئيسية</button></div>
       </div>
-      <div class="next-row"><button class="backbtn" id="toHomeSrs">رجوع للرئيسية</button></div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
     document.getElementById('toHomeSrs').addEventListener('click', ()=> go({screen:'home'}));
@@ -11599,7 +11744,7 @@ function renderSrsReviewStep(){
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
-    <div class="cat-title"><h2>📅 مراجعة اليوم الذكية (SRS)</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">كلمة ${exState.pos+1} / ${queue.length} · الصندوق ${item.box || 1} · من قسم «${realCat.ar}»</span></div>
+    <div class="cat-title"><h2>مراجعة اليوم الذكية (SRS)</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">كلمة ${exState.pos+1} / ${queue.length} · الصندوق ${item.box || 1} · من قسم «${realCat.ar}»</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11622,8 +11767,8 @@ function renderStarredReviewStep(){
   if(queue.length === 0){
     app.innerHTML = `
       ${headerHtml(true,'رجوع للمميزة')}
-      <div class="cat-title"><h2>⭐ تدريب الكلمات المميزة</h2></div>
-      <div class="done-card"><h2>لم تقم بتمييز أي كلمات بعد</h2><p>اضغط على علامة النجمة ⭐ بجانب أي كلمة لحفظها وتدريبها هنا.</p></div>
+      <div class="cat-title"><h2>تدريب الكلمات المميزة</h2></div>
+      <div class="done-card"><h2>لم تقم بتمييز أي كلمات بعد</h2><p>اضغط على علامة النجمة بجانب أي كلمة لحفظها وتدريبها هنا.</p></div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'starredList'}));
     return;
@@ -11634,11 +11779,11 @@ function renderStarredReviewStep(){
     const pct = Math.round((exState.correct / total) * 100);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للمميزة')}
-      <div class="cat-title"><h2>⭐ تدريب الكلمات المميزة</h2></div>
-      <div class="done-card">
-        <h2>${exState.correct} / ${total} إجابة صحيحة (${pct}%)</h2>
+      <div class="cat-title"><h2>تدريب الكلمات المميزة</h2></div>
+      <div class="done-card res-card">
+        ${resultSummaryHtml(exState.correct, total, {})}
+        <div class="res-actions"><button class="res-secondary" id="toStarList">رجوع لقائمة المميزة</button></div>
       </div>
-      <div class="next-row"><button class="backbtn" id="toStarList">رجوع لقائمة المميزة</button></div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'starredList'}));
     document.getElementById('toStarList').addEventListener('click', ()=> go({screen:'starredList'}));
@@ -11651,7 +11796,7 @@ function renderStarredReviewStep(){
 
   app.innerHTML = `
     ${headerHtml(true,'رجوع للمميزة')}
-    <div class="cat-title"><h2>⭐ تدريب الكلمات المميزة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
+    <div class="cat-title"><h2>تدريب الكلمات المميزة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">كلمة ${exState.pos+1} / ${queue.length} · من قسم «${realCat.ar}»</span></div>
     <div id="qzone"></div>
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'starredList'}));
@@ -11672,10 +11817,10 @@ function renderQuestion(cat, mode, idx, w){
       <div class="qcard">
         <div class="qlabel">استمع للصوت واختر المعنى العربي الصحيح</div>
         <button class="listen-hero-btn" id="listenPlayBtn" title="استمع مجددًا">${MINI_SPEAK_SVG}</button>
-        <div style="font-size:13px;color:var(--color-text-secondary);">اضغط على الزر أو حرف [R] للاستماع مرة أخرى</div>
+        <div class="listen-caption"><span>اضغط للإعادة</span><span class="listen-r-hint" aria-hidden="true">[R]</span></div>
       </div>
       <div class="options">
-        ${options.map((o,i)=>`<div class="opt" data-val="${escapeAttr(o)}"><span>${escapeHtml(o)}</span> <span class="kbd-key">${i+1}</span></div>`).join('')}
+        ${options.map((o,i)=>optionItemHtml(o,i,{de:false,plain:true,kbd:true})).join('')}
       </div>
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">التالي ← <span class="kbd-key">↵</span></button></div>
@@ -11691,11 +11836,7 @@ function renderQuestion(cat, mode, idx, w){
         exState.answered = true;
         const chosen = el.dataset.val;
         const ok = chosen === w.ar;
-        zone.querySelectorAll('.opt').forEach(o=>{
-          o.classList.add('disabled');
-          if(o.dataset.val === w.ar) o.classList.add('correct');
-          else if(o === el) o.classList.add('wrong');
-        });
+        markAnswerOptions(zone, w.ar, el, w.ar);
         applyResult(cat.id, mode, idx, ok);
         speak(correctDe);
         const fb = document.getElementById('fb');
@@ -11717,7 +11858,7 @@ function renderQuestion(cat, mode, idx, w){
         <div class="qmain">${escapeHtml(w.ar)}</div>
       </div>
       <div class="options">
-        ${options.map((o,i)=>`<div class="opt de" lang="de" dir="ltr" data-val="${escapeAttr(o)}"><span>${escapeHtml(o)}</span> <span class="kbd-key">${i+1}</span></div>`).join('')}
+        ${options.map((o,i)=>optionItemHtml(o,i,{de:true,kbd:true})).join('')}
       </div>
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">التالي ← <span class="kbd-key">↵</span></button></div>
@@ -11728,11 +11869,7 @@ function renderQuestion(cat, mode, idx, w){
         exState.answered = true;
         const chosen = el.dataset.val;
         const ok = chosen === correctText;
-        zone.querySelectorAll('.opt').forEach(o=>{
-          o.classList.add('disabled');
-          if(o.dataset.val === correctText) o.classList.add('correct');
-          else if(o === el) o.classList.add('wrong');
-        });
+        markAnswerOptions(zone, correctText, el, correctText);
         applyResult(cat.id, mode, idx, ok);
         speak(correctText);
         const fb = document.getElementById('fb');
@@ -11753,10 +11890,12 @@ function renderQuestion(cat, mode, idx, w){
         <div class="qmain">${escapeHtml(w.ar)}</div>
         <div class="qsub">${cat.hasArticles ? 'يجب كتابتها مع أداة التعريف' : ''}</div>
       </div>
+      <div class="ans-caption" id="wCap" aria-live="polite"></div>
       <div class="write-row">
         <input type="text" id="wIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="de" dir="ltr" inputmode="text" placeholder="..." />
         <button class="submit-btn" id="wSub">تحقق <span class="kbd-key">↵</span></button>
       </div>
+      <div class="ans-msg" id="wMsg" aria-live="polite"></div>
       ${isCatWritten ? `<button class="skip-word-btn" id="skipWordBtn" type="button" aria-label="أعرف هذه الكلمة، تخطَّ">أعرف هذه الكلمة، تخطَّ</button>` : ''}
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">التالي ← <span class="kbd-key">↵</span></button></div>
@@ -11783,6 +11922,11 @@ function renderQuestion(cat, mode, idx, w){
         fbHtml += `<div class="fbnote" style="margin-top:6px;">مقبول أيضاً. الكلمة المطلوبة: ${escapeHtml(w.n)}</div>`;
       }
       fb.innerHTML = fbHtml;
+      const cap = document.getElementById('wCap');
+      const msg = document.getElementById('wMsg');
+      if(cap){ cap.textContent = ok ? 'صحيحة' : 'خطأ'; cap.className = 'ans-caption is-' + (ok ? 'correct' : 'wrong'); }
+      if(msg){ msg.textContent = ok ? ('أحسنت! الكلمة: ' + correctText) : ('الإجابة الصحيحة: ' + correctText); msg.className = 'ans-msg is-' + (ok ? 'correct' : 'wrong'); }
+      input.classList.add(ok ? 'input-correct' : 'input-wrong');
       if(typeof input.blur === 'function') input.blur();
       input.disabled = true;
       document.getElementById('wSub').disabled = true;
@@ -11844,9 +11988,7 @@ function renderQuestion(cat, mode, idx, w){
         <div class="qsub">${escapeHtml(w.ar)}</div>
       </div>
       <div class="article-options">
-        <div class="opt de" lang="de" dir="ltr" data-val="der"><span>der</span> <span class="kbd-key">1</span></div>
-        <div class="opt de" lang="de" dir="ltr" data-val="die"><span>die</span> <span class="kbd-key">2</span></div>
-        <div class="opt de" lang="de" dir="ltr" data-val="das"><span>das</span> <span class="kbd-key">3</span></div>
+        ${['der','die','das'].map((o,i)=>optionItemHtml(o,i,{de:true,kbd:true})).join('')}
       </div>
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">التالي ← <span class="kbd-key">↵</span></button></div>
@@ -11857,11 +11999,7 @@ function renderQuestion(cat, mode, idx, w){
         exState.answered = true;
         const chosen = el.dataset.val;
         const ok = chosen === correctArt;
-        zone.querySelectorAll('.opt').forEach(o=>{
-          o.classList.add('disabled');
-          if(o.dataset.val === correctArt) o.classList.add('correct');
-          else if(o === el) o.classList.add('wrong');
-        });
+        markAnswerOptions(zone, correctArt, el, correctArt);
         applyResult(cat.id, mode, idx, ok);
         speak(`${correctArt} ${w.n}`);
         const fb = document.getElementById('fb');
@@ -11884,7 +12022,7 @@ function renderQuestion(cat, mode, idx, w){
         <div class="qsub">${escapeHtml(w.ar)}</div>
       </div>
       <div class="options">
-        ${options.map((o,i)=>`<div class="opt de" lang="de" dir="ltr" data-val="${escapeAttr(o)}"><span>${escapeHtml(o)}</span> <span class="kbd-key">${i+1}</span></div>`).join('')}
+        ${options.map((o,i)=>optionItemHtml(o,i,{de:true,kbd:true})).join('')}
       </div>
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">التالي ← <span class="kbd-key">↵</span></button></div>
@@ -11895,11 +12033,7 @@ function renderQuestion(cat, mode, idx, w){
         exState.answered = true;
         const chosen = el.dataset.val;
         const ok = chosen === correctText;
-        zone.querySelectorAll('.opt').forEach(o=>{
-          o.classList.add('disabled');
-          if(o.dataset.val === correctText) o.classList.add('correct');
-          else if(o === el) o.classList.add('wrong');
-        });
+        markAnswerOptions(zone, correctText, el, correctText);
         applyResult(cat.id, mode, idx, ok);
         speak(correctText);
         const fb = document.getElementById('fb');
