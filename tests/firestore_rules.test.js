@@ -74,10 +74,14 @@ describe('Firestore Security Rules: static guards', () => {
   });
 
   it('enforces structural bounds on progress, stats, starred, srs, and dailyGoal', () => {
-    expect(rulesContent).toContain('request.resource.data.progress.size() <= 35');
-    expect(rulesContent).toContain('request.resource.data.stats.size() <= 10');
-    expect(rulesContent).toContain('request.resource.data.starred.size() <= 2500');
-    expect(rulesContent).toContain('request.resource.data.srs.size() <= 2500');
+    expect(rulesContent).toContain('request.resource.data.progress.size() <= 100');
+    expect(rulesContent).toContain('request.resource.data.stats.size() <= 20');
+    expect(rulesContent).toContain('request.resource.data.starred.size() <= 5000');
+    expect(rulesContent).toContain('request.resource.data.srs.size() <= 5000');
+    expect(rulesContent).not.toContain('request.resource.data.progress.size() <= 35');
+    expect(rulesContent).not.toContain('request.resource.data.stats.size() <= 10');
+    expect(rulesContent).not.toContain('request.resource.data.starred.size() <= 2500');
+    expect(rulesContent).not.toContain('request.resource.data.srs.size() <= 2500');
     expect(rulesContent).not.toContain('request.resource.data.starred.size() <= 1200');
     expect(rulesContent).not.toContain('request.resource.data.srs.size() <= 1200');
     expect(rulesContent).toContain('request.resource.data.dailyGoal.target >= 5');
@@ -233,66 +237,92 @@ describe('Firestore Security Rules: emulator behaviour', () => {
     const owner = testEnvOwner.authenticatedContext(TEST_OWNER_UID);
     const docRef = db(owner).doc(`users/${TEST_OWNER_UID}`);
 
-    // Progress > 35 keys
+    // Progress > 100 keys
     const bigProgress = {};
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 101; i++) {
       bigProgress[`cat_${i}`] = { mcq: { unlocked: 1 } };
     }
     await assertFails(docRef.set({ ...validPayload(), progress: bigProgress }));
 
-    // Starred > 2500 items
-    const bigStarred = new Array(2501).fill('obst_0');
+    // Starred > 5000 items
+    const bigStarred = new Array(5001).fill('obst_0');
     await assertFails(docRef.set({ ...validPayload(), starred: bigStarred }));
 
-    // SRS > 2500 entries
+    // SRS > 5000 entries
     const bigSrs = {};
-    for (let i = 0; i < 2501; i++) {
+    for (let i = 0; i < 5001; i++) {
       bigSrs[`w_${i}`] = { box: 1 };
     }
     await assertFails(docRef.set({ ...validPayload(), srs: bigSrs }));
+
+    // Stats > 20 keys
+    const bigStats = {};
+    for (let i = 0; i < 21; i++) {
+      bigStats[`s_${i}`] = i;
+    }
+    await assertFails(docRef.set({ ...validPayload(), stats: bigStats }));
 
     // updatedAt > 40 chars
     const longTimestamp = '2026-10-09T00:00:00.0000000000000000000000Z';
     await assertFails(docRef.set({ ...validPayload(), updatedAt: longTimestamp }));
   });
 
-  it('accepts boundary sizes (2500 starred, 2500 srs) and accepts 1201 regression case', async () => {
+  it('accepts boundary sizes (100 progress, 20 stats, 5000 starred, 5000 srs) and rejects one over', async () => {
     const { assertSucceeds, assertFails } = await import('@firebase/rules-unit-testing');
     const owner = testEnvOwner.authenticatedContext(TEST_OWNER_UID);
     const docRef = db(owner).doc(`users/${TEST_OWNER_UID}`);
 
-    // Regression: 1201 starred items (previously rejected by <= 1200 bound) is now accepted
-    const starred1201 = new Array(1201).fill('obst_0');
-    await assertSucceeds(docRef.set({ ...validPayload(), starred: starred1201 }));
+    // Regression: the incident case (40 categories in progress) must be accepted
+    const progress40 = {};
+    for (let i = 0; i < 40; i++) {
+      progress40[`cat_${i}`] = { mcq: { unlocked: 1 } };
+    }
+    await assertSucceeds(docRef.set({ ...validPayload(), progress: progress40 }));
 
-    // Boundary case: 2500 starred items accepted
-    const starred2500 = new Array(2500).fill('obst_0');
-    await assertSucceeds(docRef.set({ ...validPayload(), starred: starred2500 }));
+    // Boundary: 100 progress keys accepted, 101 rejected
+    const progress100 = {};
+    for (let i = 0; i < 100; i++) {
+      progress100[`cat_${i}`] = { mcq: { unlocked: 1 } };
+    }
+    await assertSucceeds(docRef.set({ ...validPayload(), progress: progress100 }));
+    await assertFails(docRef.set({ ...validPayload(), progress: { ...progress100, cat_100: { mcq: { unlocked: 1 } } } }));
 
-    // Boundary case: 2501 starred items rejected
+    // Boundary: 20 stats keys accepted, 21 rejected
+    const stats20 = {};
+    for (let i = 0; i < 20; i++) {
+      stats20[`s_${i}`] = i;
+    }
+    await assertSucceeds(docRef.set({ ...validPayload(), stats: stats20 }));
+    await assertFails(docRef.set({ ...validPayload(), stats: { ...stats20, s_20: 20 } }));
+
+    // Regression: 2501 starred items (previously rejected) is now accepted
     const starred2501 = new Array(2501).fill('obst_0');
-    await assertFails(docRef.set({ ...validPayload(), starred: starred2501 }));
+    await assertSucceeds(docRef.set({ ...validPayload(), starred: starred2501 }));
 
-    // Regression: 1201 srs entries accepted
-    const srs1201 = {};
-    for (let i = 0; i < 1201; i++) {
-      srs1201[`w_${i}`] = { box: 1 };
-    }
-    await assertSucceeds(docRef.set({ ...validPayload(), srs: srs1201 }));
+    // Boundary: 5000 starred accepted, 5001 rejected
+    const starred5000 = new Array(5000).fill('obst_0');
+    await assertSucceeds(docRef.set({ ...validPayload(), starred: starred5000 }));
+    const starred5001 = new Array(5001).fill('obst_0');
+    await assertFails(docRef.set({ ...validPayload(), starred: starred5001 }));
 
-    // Boundary case: 2500 srs entries accepted
-    const srs2500 = {};
-    for (let i = 0; i < 2500; i++) {
-      srs2500[`w_${i}`] = { box: 1 };
-    }
-    await assertSucceeds(docRef.set({ ...validPayload(), srs: srs2500 }));
-
-    // Boundary case: 2501 srs entries rejected
+    // Regression: 2501 srs entries (previously rejected) is now accepted
     const srs2501 = {};
     for (let i = 0; i < 2501; i++) {
       srs2501[`w_${i}`] = { box: 1 };
     }
-    await assertFails(docRef.set({ ...validPayload(), srs: srs2501 }));
+    await assertSucceeds(docRef.set({ ...validPayload(), srs: srs2501 }));
+
+    // Boundary: 5000 srs accepted, 5001 rejected
+    const srs5000 = {};
+    for (let i = 0; i < 5000; i++) {
+      srs5000[`w_${i}`] = { box: 1 };
+    }
+    await assertSucceeds(docRef.set({ ...validPayload(), srs: srs5000 }));
+    const srs5001 = {};
+    for (let i = 0; i < 5001; i++) {
+      srs5001[`w_${i}`] = { box: 1 };
+    }
+    await assertFails(docRef.set({ ...validPayload(), srs: srs5001 }));
   });
 
   it('rejects dailyGoal outside [5, 200] range', async () => {
