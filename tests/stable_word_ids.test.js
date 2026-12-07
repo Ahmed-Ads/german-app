@@ -565,6 +565,7 @@ describe('Runtime Double-Key Absence & Property Test (DO 2 & 5d)', () => {
       ${extractFn("setWordCount")}
       ${extractFn("isStarred")}
       ${extractFn("toggleStar")}
+      ${extractFn("isMasteredRecord")}
       ${extractFn("updateSrs")}
 
       return {

@@ -7047,6 +7047,7 @@ function learnedPool(){
     const modes = cat.hasArticles ? ['mcq','written','article'] : ['mcq','written'];
     for(let i=0;i<cat.words.length;i++){
       const w = cat.words[i];
+      if(w && w.id && isMastered(w.id)) continue;
       const sources = modes.filter(m => catProg[m] && (((w && w.id && catProg[m].counts && catProg[m].counts[w.id]) || 0) > 0));
       if(sources.length) pool.push({ catId: cat.id, idx: i, sources });
     }
@@ -7072,6 +7073,7 @@ function difficultPool(mode){
     Object.keys(counts).forEach(k=>{
       const idx = wordMap.get(k);
       if(idx === undefined) return; // tolerate and silently drop deleted/unknown ids
+      if(isMastered(k)) return;
       const c = counts[k] || 0;
       if(c < th) pool.push({ catId: cat.id, idx, count: c, th });
     });
@@ -7876,6 +7878,55 @@ function saveSrsSoon(){
     }
   } catch(e){}
 }
+function isMasteredRecord(rec){
+  return !!(rec && typeof rec === 'object' && rec.box === 4 && rec.nextDate === '9999-12-31');
+}
+function isMastered(wid){
+  return isMasteredRecord(srsStore[wid]);
+}
+function masteredSrsEntries(){
+  const out = [];
+  CATEGORIES.forEach(c => {
+    (c.words || []).forEach((w, idx) => {
+      if(w && w.id && isMastered(w.id)) out.push({ catId:c.id, cat:c, idx, word:w });
+    });
+  });
+  return out;
+}
+function setMastered(catId, idx){
+  const wid = resolveWordId(catId, idx);
+  if(!wid) return null;
+  const prev = srsStore[wid]
+    ? { box:srsStore[wid].box, lastDate:srsStore[wid].lastDate, nextDate:srsStore[wid].nextDate }
+    : null;
+  srsStore[wid] = { box:4, lastDate:todayStr(), nextDate:'9999-12-31' };
+  saveSrsSoon();
+  if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
+  return prev;
+}
+function restoreMastered(wid, prev, opts){
+  if(!wid) return;
+  const fromList = !!(opts && opts.fromList);
+  if(prev && typeof prev === 'object'){
+    srsStore[wid] = { box:prev.box, lastDate:prev.lastDate, nextDate:prev.nextDate };
+  } else if(fromList){
+    // Restore from the Progress > «كلمات أتقنتها» list. mergeSrs unions keys, so
+    // deleting the key would let a cloud copy resurrect it. This record uses the
+    // same lastDate and box 4 as the mastered sentinel but a due-today nextDate:
+    // under the unchanged mergeSrs a same-day tie (same lastDate, same box) is won
+    // by the earlier nextDate, so it beats the mastered record. It is not
+    // "mastered" because nextDate is not '9999-12-31', and it is due today.
+    const now = todayStr();
+    srsStore[wid] = { box:4, lastDate:now, nextDate:now };
+  } else {
+    // Toast undo with no prior record: a due-now box-0 record wins the lastDate
+    // merge and is immediately reviewable.
+    const now = todayStr();
+    srsStore[wid] = { box:0, lastDate:now, nextDate:now };
+  }
+  saveSrsSoon();
+  if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
+}
 function addDaysToStr(dateStr, numDays){
   const d = new Date(dateStr + 'T12:00:00');
   d.setDate(d.getDate() + numDays);
@@ -7891,6 +7942,7 @@ function updateSrs(catId, target, ok, mode){
   if(!wid) return;
   const now = todayStr();
   const rec = srsStore[wid] || { box: 0, lastDate: now, nextDate: now };
+  if(ok && isMasteredRecord(rec)) return;
   if(ok){
     if(recognitionModes.includes(mode)){
       if((rec.box || 0) >= 1) return;
@@ -8509,7 +8561,7 @@ function buildFeedbackHtml(w, cat, ok, correctText, isPluralMode, context){
 
 
 /* ======================= NAV / RENDER ======================= */
-let view = { screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false };
+let view = { screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false, progressSub:null };
 let exState = null; // current exercise runtime state
 let lastSearchQuery = '';
 const app = document.getElementById('app');
@@ -9323,6 +9375,7 @@ const ACCOUNT_SUBS = ['goal', 'voice', 'backup', 'sync', 'about'];
 function hashForView(v){
   if(!v) return '#/home';
   const s = v.screen;
+  if(s === 'progress' && v.progressSub === 'mastered') return '#/progress/mastered';
   if(s === 'account' && v.accountSub && ACCOUNT_SUBS.includes(v.accountSub)) return '#/account/' + v.accountSub;
   if(SHELL_HASH[s]) return SHELL_HASH[s];
   if(s === 'stats') return '#/progress';
@@ -9352,7 +9405,10 @@ function viewFromHash(hash){
     if(parts[1] === 'difficult') return Object.assign(base, { screen:'difficultBank' });
     return Object.assign(base, { screen:'review' });
   }
-  if(parts[0] === 'progress' || parts[0] === 'stats') return Object.assign(base, { screen:'progress' });
+  if(parts[0] === 'progress' || parts[0] === 'stats') {
+    if(parts[0] === 'progress' && parts[1] === 'mastered') return Object.assign(base, { screen:'progress', progressSub:'mastered' });
+    return Object.assign(base, { screen:'progress' });
+  }
   if(parts[0] === 'account'){
     if(parts[1] && ACCOUNT_SUBS.includes(parts[1])) return Object.assign(base, { screen:'account', accountSub:parts[1] });
     return Object.assign(base, { screen:'account' });
@@ -9399,7 +9455,8 @@ function cloneView(v){
     mode: v.mode !== undefined ? v.mode : null,
     highlightIdx: v.highlightIdx !== undefined ? v.highlightIdx : null,
     fromSearch: !!v.fromSearch,
-    accountSub: (v.accountSub && ['goal', 'voice', 'backup', 'sync', 'about'].includes(v.accountSub)) ? v.accountSub : null
+    accountSub: (v.accountSub && ['goal', 'voice', 'backup', 'sync', 'about'].includes(v.accountSub)) ? v.accountSub : null,
+    progressSub: v.progressSub === 'mastered' ? 'mastered' : null
   };
 }
 
@@ -9410,7 +9467,8 @@ function isSameView(a, b){
          a.mode === b.mode &&
          a.highlightIdx === b.highlightIdx &&
          !!a.fromSearch === !!b.fromSearch &&
-         (a.accountSub || null) === (b.accountSub || null);
+         (a.accountSub || null) === (b.accountSub || null) &&
+         (a.progressSub || null) === (b.progressSub || null);
 }
 
 let pendingRefresh = false;
@@ -9446,6 +9504,9 @@ function go(v, opts){
   const nextScreen = nextView && nextView.screen;
   if(nextScreen !== 'account' || v.accountSub === undefined){
     nextView.accountSub = null;
+  }
+  if(nextScreen !== 'progress' || v.progressSub === undefined){
+    nextView.progressSub = null;
   }
 
   // Checkpoint flush: when leaving exercise or flashcards to any other screen
@@ -10135,7 +10196,7 @@ function renderSections(){
 function renderReview(){
   const poolCount = learnedPool().length;
   const diffCount = difficultPool('mcq').length + difficultPool('written').length;
-  const starredCount = starredPool().length;
+  const starredCount = starredPool().filter(it => !(it.word && it.word.id && isMastered(it.word.id))).length;
   const due = srsDuePool();
   const srsCount = due.length;
 
@@ -10571,6 +10632,7 @@ function attachAccountControls(){
 
 function renderProgress(){
   triggerSyncBundleOnStatsOpen();
+  if(view && view.progressSub === 'mastered') return renderMasteredList();
   const streak = displayStreak();
   const longest = stats.longest || stats.current || 0;
   const masteredCount = computeMasteredCount();
@@ -10581,6 +10643,7 @@ function renderProgress(){
   const accuracy = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
   const todayCount = getTodayCount();
   const articles = computeArticleMastery();
+  const masteredSrs = masteredSrsEntries();
 
   const breakdownRows = ORDERED_CATEGORIES.map((c) => {
     let catMastered = 0;
@@ -10665,6 +10728,13 @@ function renderProgress(){
       </div>
     </div>
 
+    <div class="b5-settings-card b5-mastered-card">
+      <button type="button" class="b5-account-row" id="masteredWordsRow" data-progress-sub="mastered">
+        <span class="b5-row-label">كلمات أتقنتها</span>
+        <span class="b5-row-value">${masteredSrs.length} كلمة<span class="b5-chevron" aria-hidden="true">‹</span></span>
+      </button>
+    </div>
+
     <div class="b5-progress-grid">
       <section class="b5-card b5-article-card">
         <h3 class="b5-card-title">الإتقان حسب النوع</h3>
@@ -10685,6 +10755,43 @@ function renderProgress(){
 
   app.querySelectorAll('.stat-cat-row[data-cat]').forEach(el => {
     el.addEventListener('click', ()=> go({screen:'modes', catId: el.dataset.cat}));
+  });
+  const masteredRow = document.getElementById('masteredWordsRow');
+  if(masteredRow) masteredRow.addEventListener('click', ()=> go({screen:'progress', progressSub:'mastered'}));
+}
+
+function renderMasteredList(){
+  const entries = masteredSrsEntries();
+  const rows = entries.map(it => {
+    const w = it.word;
+    const c = it.cat;
+    const artHtml = c.hasArticles && w.a ? `<span class="wl-art art-${w.a}">${w.a}</span> ` : '';
+    return `
+      <div class="mastered-row" data-wid="${escapeAttr(w.id)}">
+        <span class="mastered-word"><span class="de" lang="de" dir="ltr">${artHtml}${escapeHtml(w.n)}</span></span>
+        <span class="mastered-ar">${escapeHtml(w.ar)}</span>
+        <span class="mastered-cat">${escapeHtml(c.ar)}</span>
+        <button type="button" class="mastered-restore-btn" data-restore-wid="${escapeAttr(w.id)}">إعادة للمراجعة</button>
+      </div>`;
+  }).join('');
+  app.innerHTML = `
+    ${headerHtml(true, 'رجوع لتقدّمي')}
+    <div class="screen-head b5-head">
+      <h2>كلمات أتقنتها</h2>
+      <p class="screen-sub">${entries.length} كلمة</p>
+    </div>
+    ${entries.length
+      ? `<div class="mastered-list">${rows}</div>`
+      : `<div class="empty-line">لم تُعلِّم أي كلمة كمتقنة بعد. أثناء المراجعة، اضغط «أتقنتها» لإزالتها من قوائم المراجعة.</div>`}
+  `;
+  document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'progress'}));
+  app.querySelectorAll('[data-restore-wid]').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const wid = el.dataset.restoreWid;
+      restoreMastered(wid, null, { fromList:true });
+      showToast('تمت إعادة الكلمة للمراجعة');
+      renderMasteredList();
+    });
   });
 }
 
@@ -11206,9 +11313,63 @@ function reviewTotalQ(queue){
   }, 0);
 }
 
+function reviewControlRowHtml(){
+  return `
+    <div class="review-secondary-row" id="reviewSecondaryRow">
+      <button type="button" class="review-skip-btn" id="reviewSkipBtn">تخطي</button>
+      <button type="button" class="review-mastered-btn" id="reviewMasteredBtn">أتقنتها</button>
+    </div>`;
+}
+
+function hideReviewControls(){
+  const row = document.getElementById('reviewSecondaryRow');
+  if(row) row.style.display = 'none';
+}
+
+function isReviewFlowState(){
+  return !!(exState && (exState.kind === 'globalStep' || exState.kind === 'diffStep' || exState.kind === 'srsStep' || exState.kind === 'starStep'));
+}
+
+function allSkippedMessageHtml(){
+  const masteredCount = (exState && exState.masteredCount) ? exState.masteredCount : 0;
+  if(masteredCount > 0){
+    const countText = masteredCount === 1 ? 'كلمة واحدة' : (masteredCount === 2 ? 'كلمتين' : `${masteredCount} كلمات`);
+    return `<h2>أنهيت كلمات هذه الجلسة</h2><p>وضعت ${countText} في المتقنة ولم تبقَ كلمات للمراجعة. يمكنك استعادتها من التقدّم ← كلمات أتقنتها.</p>`;
+  }
+  return `<h2>تخطّيت كل كلمات هذه الجلسة</h2><p>لا مشكلة — لم يتغيّر تقدّمك. يمكنك العودة للمراجعة في أي وقت.</p>`;
+}
+
+function attachReviewControls(opts){
+  const skipBtn = document.getElementById('reviewSkipBtn');
+  const masteredBtn = document.getElementById('reviewMasteredBtn');
+  if(!skipBtn || !masteredBtn || !opts) return;
+  const steps = opts.steps || 1;
+  const advance = typeof opts.advance === 'function' ? opts.advance : ()=> renderExercise();
+  skipBtn.addEventListener('click', ()=>{
+    if(!exState || exState.answered) return;
+    exState.skipped = (exState.skipped || 0) + steps;
+    advance();
+  });
+  masteredBtn.addEventListener('click', ()=>{
+    if(!exState || exState.answered) return;
+    const wid = resolveWordId(opts.catId, opts.idx);
+    if(!wid) return;
+    const prev = setMastered(opts.catId, opts.idx);
+    exState.masteredCount = (exState.masteredCount || 0) + 1;
+    exState.skipped = (exState.skipped || 0) + steps;
+    showToastWithAction('تم تعليم الكلمة كمتقنة', 'تراجع', ()=>{
+      restoreMastered(wid, prev);
+      showToast('تم استعادة الكلمة للمراجعة');
+    });
+    advance();
+  });
+}
+
 function renderReviewCat(cat){
   if(!exState || exState.kind !== 'catReview' || exState.catId !== cat.id){
-    const queue = shuffle(cat.words.map((_,i)=>({ catId: cat.id, idx: i })));
+    const queue = shuffle(cat.words
+      .map((w,i)=>({ catId: cat.id, idx: i }))
+      .filter(it => !(cat.words[it.idx] && cat.words[it.idx].id && isMastered(cat.words[it.idx].id))));
     exState = { kind:'catReview', catId:cat.id, queue, pos:0, stage:0, correct:0, wrongCount:0, answered:false, totalQ: reviewTotalQ(queue) };
   }
   renderReviewScreen({
@@ -11280,12 +11441,13 @@ function renderGlobalReviewStep(actualMode){
 
   if(exState.pos >= queue.length){
     const total = queue.length;
-    const pct = Math.round((exState.correct / total) * 100);
+    const skipped = exState.skipped || 0;
+    const answeredTotal = Math.max(0, total - skipped);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
       <div class="done-card res-card">
-        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي في قسمها عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي في قسمها عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة' })}
         <div class="res-actions">
           <button class="res-primary" id="retryG">إعادة المراجعة بنفس الوضع</button>
           <button class="res-secondary" id="toGModes">رجوع لاختيار الوضع</button>
@@ -11370,12 +11532,13 @@ function renderDifficultStep(actualMode){
 
   if(exState.pos >= queue.length){
     const total = queue.length;
-    const pct = Math.round((exState.correct / total) * 100);
+    const skipped = exState.skipped || 0;
+    const answeredTotal = Math.max(0, total - skipped);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
       <div class="done-card res-card">
-        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة لسه محتاجة شغل أكتر — هتفضل في البنك لحد ما تتقنها.` : 'جامد! ذاكرت كل الكلمات الصعبة صح' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة لسه محتاجة شغل أكتر — هتفضل في البنك لحد ما تتقنها.` : 'جامد! ذاكرت كل الكلمات الصعبة صح' })}
         <div class="res-actions">
           <button class="res-primary" id="retryD">إعادة المراجعة بنفس الوضع</button>
           <button class="res-secondary" id="toDModes">رجوع لاختيار الوضع</button>
@@ -11415,12 +11578,13 @@ function renderReviewScreen(opts){
   }
 
   if(exState.pos >= queue.length){
-    const pct = Math.round((exState.correct / exState.totalQ) * 100);
+    const skipped = exState.skipped || 0;
+    const answeredTotal = Math.max(0, exState.totalQ - skipped);
     app.innerHTML = `
       ${headerHtml(true, opts.backLabel)}
       <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة المراجعة</span></div>
       <div class="done-card res-card">
-        ${resultSummaryHtml(exState.correct, exState.totalQ, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة في المراجعة' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة في المراجعة' })}
         <div class="res-actions"><button class="res-primary" id="retryReview">إعادة المراجعة</button></div>
       </div>
     `;
@@ -11469,6 +11633,7 @@ function renderReviewScreen(opts){
         ${srcTag}
       </div>
       <div class="options">${options.map((o,i)=>optionItemHtml(o,i,{de:true,kbd:true})).join('')}</div>
+      ${reviewControlRowHtml()}
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">${willBeLastStep ? 'عرض النتيجة' : 'التالي ←'}</button></div>
     `;
@@ -11476,6 +11641,7 @@ function renderReviewScreen(opts){
       el.addEventListener('click', ()=>{
         if(exState.answered) return;
         exState.answered = true;
+        hideReviewControls();
         const chosen = el.dataset.val;
         const ok = chosen === correctText;
         markAnswerOptions(zone, correctText, el, correctText);
@@ -11494,6 +11660,17 @@ function renderReviewScreen(opts){
       });
     });
     document.getElementById('nextBtn').addEventListener('click', goNext);
+    attachReviewControls({
+      catId: item.catId,
+      idx,
+      steps: cat.hasArticles ? 2 : 1,
+      advance: ()=>{
+        exState.pos++;
+        exState.stage = 0;
+        exState.answered = false;
+        renderReviewScreen(opts);
+      }
+    });
     return;
   }
 
@@ -11724,12 +11901,13 @@ function renderSrsReviewStep(){
 
   if(exState.pos >= queue.length){
     const total = queue.length;
-    const pct = Math.round((exState.correct / total) * 100);
+    const skipped = exState.skipped || 0;
+    const answeredTotal = Math.max(0, total - skipped);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة اليوم الذكية (SRS)</h2></div>
       <div class="done-card res-card">
-        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة ستحتاج مراجعة قريبة لترسيخها.` : 'ممتاز! راجعت كل كلمات اليوم بنجاح وثبتت في الذاكرة' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة ستحتاج مراجعة قريبة لترسيخها.` : 'ممتاز! راجعت كل كلمات اليوم بنجاح وثبتت في الذاكرة' })}
         <div class="res-actions"><button class="res-secondary" id="toHomeSrs">رجوع للرئيسية</button></div>
       </div>
     `;
@@ -11755,7 +11933,7 @@ function renderSrsReviewStep(){
 
 function renderStarredReviewStep(){
   if(!exState || exState.kind !== 'starStep'){
-    const queue = shuffle(starredPool());
+    const queue = shuffle(starredPool().filter(it => !(it.word && it.word.id && isMastered(it.word.id))));
     exState = { kind:'starStep', queue, pos:0, correct:0, wrongCount:0, answered:false };
   } else if(exState.answered){
     if(exState.lastOk) exState.correct++; else exState.wrongCount++;
@@ -11776,12 +11954,13 @@ function renderStarredReviewStep(){
 
   if(exState.pos >= queue.length){
     const total = queue.length;
-    const pct = Math.round((exState.correct / total) * 100);
+    const skipped = exState.skipped || 0;
+    const answeredTotal = Math.max(0, total - skipped);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للمميزة')}
       <div class="cat-title"><h2>تدريب الكلمات المميزة</h2></div>
       <div class="done-card res-card">
-        ${resultSummaryHtml(exState.correct, total, {})}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, {})}
         <div class="res-actions"><button class="res-secondary" id="toStarList">رجوع لقائمة المميزة</button></div>
       </div>
     `;
@@ -11860,6 +12039,7 @@ function renderQuestion(cat, mode, idx, w){
       <div class="options">
         ${options.map((o,i)=>optionItemHtml(o,i,{de:true,kbd:true})).join('')}
       </div>
+      ${isReviewFlowState() ? reviewControlRowHtml() : ''}
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">التالي ← <span class="kbd-key">↵</span></button></div>
     `;
@@ -11867,6 +12047,7 @@ function renderQuestion(cat, mode, idx, w){
       el.addEventListener('click', ()=>{
         if(exState.answered) return;
         exState.answered = true;
+        hideReviewControls();
         const chosen = el.dataset.val;
         const ok = chosen === correctText;
         markAnswerOptions(zone, correctText, el, correctText);
@@ -11897,6 +12078,7 @@ function renderQuestion(cat, mode, idx, w){
       </div>
       <div class="ans-msg" id="wMsg" aria-live="polite"></div>
       ${isCatWritten ? `<button class="skip-word-btn" id="skipWordBtn" type="button" aria-label="أعرف هذه الكلمة، تخطَّ">أعرف هذه الكلمة، تخطَّ</button>` : ''}
+      ${isReviewFlowState() ? reviewControlRowHtml() : ''}
       <div class="feedback" id="fb" aria-live="polite"></div>
       <div class="next-row"><button class="next-btn" id="nextBtn">التالي ← <span class="kbd-key">↵</span></button></div>
     `;
@@ -11909,6 +12091,7 @@ function renderQuestion(cat, mode, idx, w){
       const val = input.value.trim();
       if(!val) return;
       exState.answered = true;
+      hideReviewControls();
       const evalRes = evaluateWrittenAnswer(val, w, cat);
       const ok = evalRes.ok;
       applyResult(cat.id, mode, idx, ok);
@@ -12046,6 +12229,19 @@ function renderQuestion(cat, mode, idx, w){
 
   const nextBtn = document.getElementById('nextBtn');
   if(nextBtn) nextBtn.addEventListener('click', ()=> renderExercise());
+
+  if(isReviewFlowState()){
+    attachReviewControls({
+      catId: cat.id,
+      idx,
+      advance: ()=>{
+        if(!exState) return;
+        exState.pos++;
+        exState.answered = false;
+        renderExercise();
+      }
+    });
+  }
 }
 
 

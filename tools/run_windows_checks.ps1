@@ -327,7 +327,7 @@ try {
         $stepErrors["HttpServer"] = "HTTP Server failed to respond on http://localhost:8000 within 5 seconds."
     }
 
-    # 4a. Playwright Verification Specs (5 Specs: offline_sw, sw_upgrade, viewport_overflow, cf_routing, sync_cross_device)
+    # 4a. Playwright Verification Specs (6 Specs: offline_sw, sw_upgrade, viewport_overflow, cf_routing, sync_cross_device, review_skip_mastered)
     Log-Output "`n[5/7] Running Playwright Verification Specs..."
     if ($stepResults["HttpServer"] -match "^PASS") {
         $pwSpecs = @(
@@ -355,6 +355,11 @@ try {
                 Key = "CrossDeviceSync"
                 Title = "Cross-Device Progress Sync"
                 File = "tests/sync_cross_device.spec.js"
+            },
+            @{
+                Key = "ReviewSkipMastered"
+                Title = "Review Skip / Mastered Controls"
+                File = "tests/review_skip_mastered.spec.js"
             }
         )
 
@@ -422,6 +427,7 @@ try {
         $stepResults["ViewportOverflow"] = "NOT MEASURED (Server failed)"
         $stepResults["CfRoutingPlaywright"] = "NOT MEASURED (Server failed)"
         $stepResults["CrossDeviceSync"] = "NOT MEASURED (Server failed)"
+        $stepResults["ReviewSkipMastered"] = "NOT MEASURED (Server failed)"
         Log-Output "  Playwright Tests: NOT MEASURED (Server failed)"
     }
 
@@ -853,7 +859,8 @@ $summaryLines.Add("  11. Distribution Build (site/) : $($stepResults['SiteConten
 $summaryLines.Add("  12. Sub-Path Hosting (/german-app/) : $($stepResults['SubPathHosting'])")
 $summaryLines.Add("  13. Cloudflare Pages Compatibility : $($stepResults['CfRoutingPlaywright'])")
 $summaryLines.Add("  14. Cross-Device Progress Sync : $($stepResults['CrossDeviceSync'])")
-$summaryLines.Add("  15. Unit tests (vitest, full suite): $($stepResults['UnitTestsVitest'])")
+$summaryLines.Add("  15. Review Skip / Mastered Controls : $($stepResults['ReviewSkipMastered'])")
+$summaryLines.Add("  16. Unit tests (vitest, full suite): $($stepResults['UnitTestsVitest'])")
 $summaryLines.Add("")
 $summaryLines.Add("OFFLINE PWA METRICS:")
 $summaryLines.Add("  - $($offlineMetrics.Cards)")
