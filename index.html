@@ -8514,7 +8514,7 @@ function buildFeedbackHtml(w, cat, ok, correctText, isPluralMode, context){
   if(context === 'quiz'){
     statusText = ok
       ? `إجابة صحيحة! الكلمة: ${safeCorrect}`
-      : `إجابة غير صحيحة، الصحيحة هي: ${safeCorrect} — هذه الكلمة هترجع لتدريب القسم العادي.`;
+      : `إجابة غير صحيحة، الصحيحة هي: ${safeCorrect} — ستعود هذه الكلمة إلى تدريب القسم العادي.`;
   } else {
     statusText = ok ? `إجابة صحيحة! ${safeCorrect}` : `إجابة غير صحيحة، الصحيحة هي: ${safeCorrect}`;
   }
@@ -11209,11 +11209,11 @@ function renderExercise(){
       <div class="cat-title"><h2>${cat.ar}</h2><span class="cat-sub">${modeLabel(mode)} · <span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span></div>
       <div class="done-card">
         <h2>أتقنت أهم ${core} كلمة في هذا القسم!</h2>
-        <p>تقدر تكمّل الـ${words.length-core} كلمة الإضافية دلوقتي، أو تنتقل للقسم اللي بعده وترجع تكمّلهم في أي وقت — تقدمك محفوظ.</p>
+        <p>يمكنك الآن إكمال ${words.length-core} من الكلمات الإضافية، أو الانتقال إلى القسم التالي والعودة لإكمالها في أي وقت — تقدمك محفوظ.</p>
       </div>
       <div class="next-row" style="flex-direction:column;gap:10px;">
-        <button class="backbtn" id="continueExtra" style="width:100%;">كمّل الكلمات الإضافية دلوقتي</button>
-        ${nextCat ? `<button class="backbtn" id="goNextCat" style="width:100%;">روح لقسم "${nextCat.ar}" التالي</button>` : ''}
+        <button class="backbtn" id="continueExtra" style="width:100%;">أكمل الكلمات الإضافية الآن</button>
+        ${nextCat ? `<button class="backbtn" id="goNextCat" style="width:100%;">انتقل إلى قسم "${nextCat.ar}" التالي</button>` : ''}
       </div>
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'modes'}));
@@ -11283,7 +11283,7 @@ function renderQuiz(cat){
       ${headerHtml(true,'رجوع لأوضاع القسم')}
       <div class="cat-title"><h2>${cat.ar}</h2><span class="cat-sub">نتيجة اختبار القسم · <span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span></div>
       <div class="done-card res-card">
-        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة رجعت للتدريب العادي (MCQ/كتابة) في هذا القسم عشان تراجعها.` : 'ممتاز! أجبت صح على كل كلمات القسم' })}
+        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة عادت إلى التدريب العادي (MCQ/كتابة) في هذا القسم لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل كلمات القسم' })}
         <div class="res-actions"><button class="res-primary" id="retryQuiz">إعادة اختبار القسم</button></div>
       </div>
     `;
@@ -11531,7 +11531,7 @@ function renderGlobalReviewStep(actualMode){
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
       <div class="done-card res-card">
-        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي في قسمها عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال خاطئ أعاد كلماته إلى التدريب العادي في قسمها لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل الكلمات' })}
         <div class="res-actions">
           <button class="res-primary" id="retryG">إعادة المراجعة بنفس الوضع</button>
           <button class="res-secondary" id="toGModes">رجوع لاختيار الوضع</button>
@@ -11643,7 +11643,7 @@ function renderDifficultStep(actualMode){
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
       <div class="done-card res-card">
-        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة لسه محتاجة شغل أكتر — هتفضل في البنك لحد ما تتقنها.` : 'جامد! ذاكرت كل الكلمات الصعبة صح' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة لا تزال تحتاج إلى تدريب أكثر — ستبقى في البنك حتى تتقنها.` : 'ممتاز! راجعت كل الكلمات الصعبة بشكل صحيح' })}
         <div class="res-actions">
           <button class="res-primary" id="retryD">إعادة المراجعة بنفس الوضع</button>
           <button class="res-secondary" id="toDModes">رجوع لاختيار الوضع</button>
@@ -11695,7 +11695,7 @@ function renderReviewScreen(opts){
       ${headerHtml(true, opts.backLabel)}
       <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة المراجعة</span></div>
       <div class="done-card res-card">
-        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال غلط رجّع كلماته للتدريب العادي عشان تراجعها.` : 'ممتاز! أجبت صح على كل حاجة في المراجعة' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال خاطئ أعاد كلماته إلى التدريب العادي لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل الكلمات في المراجعة' })}
         <div class="res-actions"><button class="res-primary" id="retryReview">إعادة المراجعة</button></div>
       </div>
     `;
@@ -11791,7 +11791,7 @@ function renderReviewScreen(opts){
   const options = shuffle([correctText, ...distractors]);
   zone.innerHTML = `
     <div class="qcard">
-      <div class="qlabel">إيه صيغة الجمع الصحيحة لهذه الكلمة؟</div>
+      <div class="qlabel">ما صيغة الجمع الصحيحة لهذه الكلمة؟</div>
       <div class="qmain de" lang="de" dir="ltr">${escapeHtml(w.a)} ${escapeHtml(w.n)}</div>
       <div class="qsub">${escapeHtml(w.ar)}</div>
     </div>
@@ -12235,7 +12235,7 @@ function renderQuestion(cat, mode, idx, w){
       const fb = document.getElementById('fb');
       let fbHtml = buildFeedbackHtml(w, cat, ok, correctText, false);
       if(!ok && evalRes.missingArticle){
-        fbHtml += `<div class="fbnote" style="margin-top:6px;">تنبيه: الكلمة صحيحة لكن لازم تكتب أداة التعريف (der / die / das) معها.</div>`;
+        fbHtml += `<div class="fbnote" style="margin-top:6px;">تنبيه: الكلمة صحيحة لكن يجب أن تكتب أداة التعريف (der / die / das) معها.</div>`;
       }
       if(ok && evalRes.isSynonym){
         fbHtml += `<div class="fbnote" style="margin-top:6px;">مقبول أيضاً. الكلمة المطلوبة: ${escapeHtml(w.n)}</div>`;
@@ -12336,7 +12336,7 @@ function renderQuestion(cat, mode, idx, w){
     const options = shuffle([correctText, ...distractors]);
     zone.innerHTML = `
       <div class="qcard">
-        <div class="qlabel">إيه صيغة الجمع الصحيحة؟</div>
+        <div class="qlabel">ما صيغة الجمع الصحيحة؟</div>
         <div class="qmain de" lang="de" dir="ltr">${escapeHtml(w.a)} ${escapeHtml(w.n)}</div>
         <div class="qsub">${escapeHtml(w.ar)}</div>
       </div>

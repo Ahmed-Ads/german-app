@@ -58,7 +58,7 @@ window.addEventListener('DOMContentLoaded', async function() {
     wSubmitBtn.click();
 
     var fb = document.getElementById('fb');
-    var expectedArabicNotice = 'تنبيه: الكلمة صحيحة لكن لازم تكتب أداة التعريف (der / die / das) معها.';
+    var expectedArabicNotice = 'تنبيه: الكلمة صحيحة لكن يجب أن تكتب أداة التعريف (der / die / das) معها.';
     var noticePresent = fb && fb.textContent.includes(expectedArabicNotice);
     var badStatusPresent = fb && fb.querySelector('.fb-status-line.bad') !== null;
     var countedWrong = (stats.totalAnswered === prevAnswered + 1) && (stats.totalCorrect === prevCorrect);

@@ -489,7 +489,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       wSubmitBtn.click();
 
       const fb = document.getElementById('fb');
-      const expectedNotice = 'تنبيه: الكلمة صحيحة لكن لازم تكتب أداة التعريف (der / die / das) معها.';
+      const expectedNotice = 'تنبيه: الكلمة صحيحة لكن يجب أن تكتب أداة التعريف (der / die / das) معها.';
       const hasNoticeText = fb && fb.textContent.includes(expectedNotice);
       const hasBadFeedback = fb && fb.querySelector('.fb-status-line.bad') !== null;
       const statsCountedWrong = (stats.totalAnswered === prevAnswered + 1) && (stats.totalCorrect === prevCorrect);
