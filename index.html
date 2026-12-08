@@ -7141,6 +7141,31 @@ function streakUnit(n){
   return 'يوم';
 }
 
+// <ar-count>
+// Arabic counted-noun agreement: 2 -> dual, 3-10 -> plural, others keep the singular form.
+// opts.obl: oblique dual (كلمتين) instead of nominative (كلمتان); opts.adj: adjective that must agree;
+// opts.one: spell out «واحدة» for 1 (used inside sentences). By default 1 stays "1 كلمة" so labels do not change.
+const AR_COUNTED = {
+  word:   { one:'كلمة واحدة',  unit:'كلمة',  dualNom:'كلمتان',  dualObl:'كلمتين',  few:'كلمات', many:'كلمة' },
+  answer: { one:'إجابة واحدة', unit:'إجابة', dualNom:'إجابتان', dualObl:'إجابتين', few:'إجابات', many:'إجابة' },
+  day:    { one:'يوم واحد',    unit:'يوم',   dualNom:'يومان',   dualObl:'يومين',   few:'أيام',   many:'يوم' }
+};
+function arCount(n, kind, opts){
+  const f = AR_COUNTED[kind] || AR_COUNTED.word;
+  const o = opts || {};
+  const v = Math.abs(Math.trunc(Number(n) || 0));
+  const adj = o.adj || '';
+  if(v === 2){
+    const dualAdj = adj ? ' ' + adj.replace(/ة$/, o.obl ? 'تين' : 'تان') : '';
+    return (o.obl ? f.dualObl : f.dualNom) + dualAdj;
+  }
+  const tail = adj ? ' ' + adj : '';
+  if(v === 1) return (o.one ? f.one : '1 ' + f.unit) + tail;
+  if(v >= 3 && v <= 10) return v + ' ' + f.few + tail;
+  return v + ' ' + f.many + tail;
+}
+// </ar-count>
+
 function sentenceLine(w){
   if(!w || !w.s) return '';
   return `
@@ -8016,7 +8041,7 @@ function setDailyGoal(g, preserveTimestamp = false, customTimestamp = null){
       setDailyGoalUpdatedAt(new Date().toISOString());
     }
     if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
-    showToast(`تم تعيين الهدف اليومي إلى ${clamped} كلمة 🎯`);
+    showToast(`تم تعيين الهدف اليومي إلى ${arCount(clamped,'word',{obl:true})} 🎯`);
     render();
   } catch(e){}
 }
@@ -9831,7 +9856,7 @@ function renderHome(){
           <a class="preview-link" href="#/sections" id="allSectionsLink">كل الأقسام</a>
         </div>
         <div class="preview-list">
-          ${previewCats.map(c => `<button type="button" class="preview-row" data-preview-cat="${escapeAttr(c.id)}"><span class="preview-name">${escapeHtml(c.ar)}</span><span class="preview-de de" lang="de" dir="ltr">${escapeHtml(c.de)}</span><span class="preview-count">${c.words.length} كلمة</span></button>`).join('')}
+          ${previewCats.map(c => `<button type="button" class="preview-row" data-preview-cat="${escapeAttr(c.id)}"><span class="preview-name">${escapeHtml(c.ar)}</span><span class="preview-de de" lang="de" dir="ltr">${escapeHtml(c.de)}</span><span class="preview-count">${arCount(c.words.length,'word')}</span></button>`).join('')}
         </div>
       </section>
     </div>
@@ -10080,7 +10105,7 @@ function renderSections(){
         <span class="cat-row-name">${c.ar}</span>
         <span class="cat-row-de de" lang="de" dir="ltr">${c.de}</span>
       </span>
-      <span class="cat-row-count">${c.words.length} كلمة</span>
+      <span class="cat-row-count">${arCount(c.words.length,'word')}</span>
     </button>`).join('');
 
   app.innerHTML = `
@@ -10434,7 +10459,7 @@ function goalChooserHtml(){
   return `
     <div class="goal-btns b5-goal-list">
       ${[10, 20, 30, 50].map(g => `
-        <button class="goal-option goal-sel-btn ${getDailyGoal()===g ? 'active' : ''}" data-action="set-daily-goal" data-goal="${g}" aria-pressed="${getDailyGoal()===g ? 'true' : 'false'}">${g} كلمة</button>
+        <button class="goal-option goal-sel-btn ${getDailyGoal()===g ? 'active' : ''}" data-action="set-daily-goal" data-goal="${g}" aria-pressed="${getDailyGoal()===g ? 'true' : 'false'}">${arCount(g,'word')}</button>
       `).join('')}
     </div>`;
 }
@@ -10675,7 +10700,7 @@ function renderProgress(){
           <span>${c.ar}</span>
           <span class="de b5-cat-de" lang="de" dir="ltr">${c.de}</span>
         </div>
-        <div class="stat-cat-sub">${catMastered} من ${c.words.length} كلمة متقنة</div>
+        <div class="stat-cat-sub">${catMastered} من ${arCount(c.words.length,'word',{obl:true,adj:'متقنة'})}</div>
       </div>
       <div class="stat-cat-bar-wrap">
         <span class="stat-cat-pct">${catPct}%</span>
@@ -10704,7 +10729,7 @@ function renderProgress(){
     </div>
 
     <div class="b5-streak-chip b5-mobile-only">🔥 ${streak} ${streakUnit(streak)}</div>
-    <div class="b5-best b5-mobile-only">أفضل سلسلة: ${longest} يوم</div>
+    <div class="b5-best b5-mobile-only">أفضل سلسلة: ${arCount(longest,'day')}</div>
 
     <div class="b5-mastered-hero b5-mobile-only">
       <div class="b5-mastered-line">
@@ -10718,7 +10743,7 @@ function renderProgress(){
       <div class="b5-stat">
         <div class="b5-stat-num">${accuracy}%</div>
         <div class="b5-stat-label">نسبة الإجابات الصحيحة</div>
-        <div class="b5-stat-sub">من ${totalAnswered} إجابة</div>
+        <div class="b5-stat-sub">من ${arCount(totalAnswered,'answer',{obl:true})}</div>
       </div>
       <div class="b5-stat">
         <div class="b5-stat-num">${todayCount}</div>
@@ -10734,7 +10759,7 @@ function renderProgress(){
       <div class="b5-stat-card">
         <div class="b5-stat-num">${accuracy}%</div>
         <div class="b5-stat-label">نسبة الإجابات الصحيحة</div>
-        <div class="b5-stat-sub">من ${totalAnswered} إجابة</div>
+        <div class="b5-stat-sub">من ${arCount(totalAnswered,'answer',{obl:true})}</div>
       </div>
       <div class="b5-stat-card">
         <div class="b5-stat-num">${todayCount}</div>
@@ -10743,14 +10768,14 @@ function renderProgress(){
       <div class="b5-stat-card">
         <div class="b5-stat-num">${streak}</div>
         <div class="b5-stat-label">السلسلة اليومية</div>
-        <div class="b5-stat-sub">أفضل: ${longest} يوم</div>
+        <div class="b5-stat-sub">أفضل: ${arCount(longest,'day')}</div>
       </div>
     </div>
 
     <div class="b5-settings-card b5-mastered-card">
       <button type="button" class="b5-account-row" id="masteredWordsRow" data-progress-sub="mastered">
         <span class="b5-row-label">كلمات أتقنتها</span>
-        <span class="b5-row-value">${masteredSrs.length} كلمة<span class="b5-chevron" aria-hidden="true">‹</span></span>
+        <span class="b5-row-value">${arCount(masteredSrs.length,'word')}<span class="b5-chevron" aria-hidden="true">‹</span></span>
       </button>
     </div>
 
@@ -10806,7 +10831,7 @@ function renderMasteredList(){
     ${headerHtml(true, 'رجوع لتقدّمي')}
     <div class="screen-head b5-head">
       <h2>كلمات أتقنتها</h2>
-      <p class="screen-sub">${entries.length} كلمة</p>
+      <p class="screen-sub">${arCount(entries.length,'word')}</p>
     </div>
     ${entries.length
       ? `<div class="mastered-list">${rows}</div>`
@@ -10855,7 +10880,7 @@ function renderAccount(sub){
     <div class="b5-account-grid${card ? '' : ' no-sync'}">
       <div class="b5-account-sync">${card}</div>
       <div class="b5-settings-card">
-        ${accountRow('goal', 'الهدف اليومي', `${getDailyGoal()} كلمة`)}
+        ${accountRow('goal', 'الهدف اليومي', arCount(getDailyGoal(),'word'))}
         ${accountRow('voice', 'صوت النطق', escapeHtml(voice.currentName))}
         ${accountRow('backup', 'نسخة احتياطية', 'تصدير / استيراد')}
         ${accountRow('sync', 'المزامنة', syncStatusValue(st))}
@@ -10960,7 +10985,7 @@ function renderModes(){
     ${headerHtml(true,'رجوع للأقسام')}
     <div class="screen-head screen-head-modes">
       <h2>${cat.ar}</h2>
-      <p class="screen-sub"><span class="de" lang="de" dir="ltr">${cat.de}</span> · ${cat.words.length} كلمة</p>
+      <p class="screen-sub"><span class="de" lang="de" dir="ltr">${cat.de}</span> · ${arCount(cat.words.length,'word')}</p>
     </div>
     <p class="list-action modes-words-link"><button type="button" class="text-link" id="viewWordsBtn">عرض كل الكلمات</button></p>
     <div class="modes">${rows}</div>
@@ -11026,7 +11051,7 @@ function renderWordList(){
     ${headerHtml(true, backLabel)}
     <div class="screen-head screen-head-wordlist">
       <h2>${cat.ar}</h2>
-      <p class="screen-sub">${cat.words.length} كلمة</p>
+      <p class="screen-sub">${arCount(cat.words.length,'word')}</p>
     </div>
     <div class="wl-list">${rows}</div>
   `;
@@ -11208,7 +11233,7 @@ function renderExercise(){
       ${headerHtml(true,'رجوع لأوضاع القسم')}
       <div class="cat-title"><h2>${cat.ar}</h2><span class="cat-sub">${modeLabel(mode)} · <span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span></div>
       <div class="done-card">
-        <h2>أتقنت أهم ${core} كلمة في هذا القسم!</h2>
+        <h2>أتقنت أهم ${arCount(core,'word',{obl:true})} في هذا القسم!</h2>
         <p>يمكنك الآن إكمال ${words.length-core} من الكلمات الإضافية، أو الانتقال إلى القسم التالي والعودة لإكمالها في أي وقت — تقدمك محفوظ.</p>
       </div>
       <div class="next-row" style="flex-direction:column;gap:10px;">
@@ -11283,7 +11308,7 @@ function renderQuiz(cat){
       ${headerHtml(true,'رجوع لأوضاع القسم')}
       <div class="cat-title"><h2>${cat.ar}</h2><span class="cat-sub">نتيجة اختبار القسم · <span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span></div>
       <div class="done-card res-card">
-        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة عادت إلى التدريب العادي (MCQ/كتابة) في هذا القسم لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل كلمات القسم' })}
+        ${resultSummaryHtml(exState.correct, total, { sub: exState.wrongCount ? `عادت ${arCount(exState.wrongCount,'word',{one:true})} إلى التدريب العادي (MCQ/كتابة) في هذا القسم لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل كلمات القسم' })}
         <div class="res-actions"><button class="res-primary" id="retryQuiz">إعادة اختبار القسم</button></div>
       </div>
     `;
@@ -11370,7 +11395,7 @@ function isReviewFlowState(){
 function allSkippedMessageHtml(){
   const masteredCount = (exState && exState.masteredCount) ? exState.masteredCount : 0;
   if(masteredCount > 0){
-    const countText = masteredCount === 1 ? 'كلمة واحدة' : (masteredCount === 2 ? 'كلمتين' : `${masteredCount} كلمات`);
+    const countText = masteredCount === 1 ? 'كلمة واحدة' : (masteredCount === 2 ? 'كلمتين' : arCount(masteredCount,'word',{obl:true}));
     return `<h2>أنهيت كلمات هذه الجلسة</h2><p>وضعت ${countText} في المتقنة ولم تبقَ كلمات للمراجعة. يمكنك استعادتها من التقدّم ← كلمات أتقنتها.</p>`;
   }
   return `<h2>تخطّيت كل كلمات هذه الجلسة</h2><p>لا مشكلة — لم يتغيّر تقدّمك. يمكنك العودة للمراجعة في أي وقت.</p>`;
@@ -11468,7 +11493,7 @@ function renderGlobalReviewModes(){
     ${headerHtml(true,'رجوع للرئيسية')}
     <div class="screen-head screen-head-global">
       <h2>مراجعة شاملة</h2>
-      <p class="screen-sub">${pool.length} كلمة</p>
+      <p class="screen-sub">${arCount(pool.length,'word')}</p>
     </div>
     <div class="modes">
       <button type="button" class="mode-btn" data-gmode="mcq">
@@ -11531,7 +11556,7 @@ function renderGlobalReviewStep(actualMode){
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
       <div class="done-card res-card">
-        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال خاطئ أعاد كلماته إلى التدريب العادي في قسمها لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل الكلمات' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `عادت ${arCount(exState.wrongCount,'word',{one:true})} إلى التدريب العادي في قسمها لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل الكلمات' })}
         <div class="res-actions">
           <button class="res-primary" id="retryG">إعادة المراجعة بنفس الوضع</button>
           <button class="res-secondary" id="toGModes">رجوع لاختيار الوضع</button>
@@ -11581,7 +11606,7 @@ function renderDifficultModes(){
     ${headerHtml(true,'رجوع للرئيسية')}
     <div class="screen-head screen-head-difficult">
       <h2>الكلمات الصعبة</h2>
-      <p class="screen-sub">${mcqN + writtenN} كلمة</p>
+      <p class="screen-sub">${arCount(mcqN + writtenN,'word')}</p>
     </div>
     <div class="modes">
       <button type="button" class="mode-btn" data-dmode="mcq">
@@ -11643,7 +11668,7 @@ function renderDifficultStep(actualMode){
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
       <div class="done-card res-card">
-        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة لا تزال تحتاج إلى تدريب أكثر — ستبقى في البنك حتى تتقنها.` : 'ممتاز! راجعت كل الكلمات الصعبة بشكل صحيح' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `تحتاج ${arCount(exState.wrongCount,'word',{one:true})} إلى تدريب أكثر — ستبقى الكلمات في البنك حتى تتقنها.` : 'ممتاز! راجعت كل الكلمات الصعبة بشكل صحيح' })}
         <div class="res-actions">
           <button class="res-primary" id="retryD">إعادة المراجعة بنفس الوضع</button>
           <button class="res-secondary" id="toDModes">رجوع لاختيار الوضع</button>
@@ -11695,7 +11720,7 @@ function renderReviewScreen(opts){
       ${headerHtml(true, opts.backLabel)}
       <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة المراجعة</span></div>
       <div class="done-card res-card">
-        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} سؤال خاطئ أعاد كلماته إلى التدريب العادي لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل الكلمات في المراجعة' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `عادت ${arCount(exState.wrongCount,'word',{one:true})} إلى التدريب العادي لتراجعها.` : 'ممتاز! أجبت إجابة صحيحة على كل الكلمات في المراجعة' })}
         <div class="res-actions"><button class="res-primary" id="retryReview">إعادة المراجعة</button></div>
       </div>
     `;
@@ -11967,7 +11992,7 @@ function renderStarredList(){
     ${headerHtml(true, 'رجوع للرئيسية')}
     <div class="screen-head screen-head-starred">
       <h2>المفضلة</h2>
-      <p class="screen-sub">${pool.length} كلمة</p>
+      <p class="screen-sub">${arCount(pool.length,'word')}</p>
     </div>
     ${pool.length > 0
       ? `<p class="list-action"><button type="button" class="text-link" id="startStarReviewBtn">اختبار الكلمات المفضلة</button></p>
@@ -12037,7 +12062,7 @@ function renderSrsReviewStep(){
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة اليوم الذكية (SRS)</h2></div>
       <div class="done-card res-card">
-        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `${exState.wrongCount} كلمة ستحتاج مراجعة قريبة لترسيخها.` : 'ممتاز! راجعت كل كلمات اليوم بنجاح وثبتت في الذاكرة' })}
+        ${answeredTotal === 0 ? allSkippedMessageHtml() : resultSummaryHtml(exState.correct, answeredTotal, { sub: exState.wrongCount ? `ستحتاج ${arCount(exState.wrongCount,'word',{one:true})} إلى مراجعة قريبة لترسيخ الحفظ.` : 'ممتاز! راجعت كل كلمات اليوم بنجاح وثبتت في الذاكرة' })}
         <div class="res-actions"><button class="res-secondary" id="toHomeSrs">رجوع للرئيسية</button></div>
       </div>
     `;
