@@ -10107,6 +10107,7 @@ function renderSections(){
   const sInput = document.getElementById('vocabSearchInput');
   const sClear = document.getElementById('clearSearchBtn');
   const sPanel = document.getElementById('searchResults');
+  const sGrid = app.querySelector('.grid');
   renderUmlautBar(sInput);
 
   function doSearch(){
@@ -10116,13 +10117,29 @@ function renderSections(){
       sPanel.style.display = 'none';
       sPanel.innerHTML = '';
       sClear.style.display = 'none';
+      if(sGrid) sGrid.style.display = '';
       return;
     }
     sClear.style.display = 'flex';
     const matches = searchVocabulary(query);
     if(matches.length === 0){
-      sPanel.innerHTML = `<div class="search-no-results">لم يتم العثور على نتائج تطابق: <b>${escapeHtml(query)}</b></div>`;
+      if(sGrid) sGrid.style.display = 'none';
+      sPanel.innerHTML = emptyStateHtml({
+        icon:'search',
+        title:'لا توجد نتائج',
+        text:`لم نجد كلمة تطابق «${query}». جرّب كلمة أخرى.`,
+        actionLabel:'مسح البحث',
+        actionId:'emptySearchClearBtn',
+        extraClass:'empty-state-inline'
+      });
       sPanel.style.display = 'block';
+      const emptyClear = document.getElementById('emptySearchClearBtn');
+      if(emptyClear) emptyClear.addEventListener('click', ()=>{
+        sInput.value = '';
+        lastSearchQuery = '';
+        doSearch();
+        sInput.focus();
+      });
       return;
     }
 
@@ -10157,6 +10174,7 @@ function renderSections(){
       <div class="search-res-list">${itemsHtml}</div>
     `;
     sPanel.style.display = 'block';
+    if(sGrid) sGrid.style.display = '';
 
     sPanel.querySelectorAll('.search-res-item').forEach(el => {
       el.addEventListener('click', (e) => {
@@ -10199,6 +10217,7 @@ function renderReview(){
   const starredCount = starredPool().filter(it => !(it.word && it.word.id && isMastered(it.word.id))).length;
   const due = srsDuePool();
   const srsCount = due.length;
+  const hasSrsRecords = Object.keys(srsStore || {}).length > 0;
 
   const artCounts = { der:0, die:0, das:0 };
   due.forEach(item => {
@@ -10257,7 +10276,7 @@ function renderReview(){
         <button type="button" class="review-row" id="srsReviewCard">
           <span class="review-row-text">
             <span class="review-row-name">المراجعة الذكية</span>
-            <span class="review-row-desc">${srsCount > 0 ? 'مراجعة اليوم بحسب فترات النسيان' : 'لا شيء مستحق اليوم'}</span>
+            <span class="review-row-desc">${srsCount > 0 ? 'مراجعة اليوم بحسب فترات النسيان' : (hasSrsRecords ? 'لا شيء مستحق اليوم' : 'لا توجد مراجعات بعد')}</span>
           </span>
           <span class="review-row-count">${srsCount}</span>
         </button>
@@ -10735,6 +10754,15 @@ function renderProgress(){
       </button>
     </div>
 
+    ${(totalAnswered === 0 && masteredCount === 0 && masteredSrs.length === 0) ? emptyStateHtml({
+      icon:'book',
+      title:'ابدأ بتسجيل تقدّمك',
+      text:'تدرّب على أول كلمة وسيظهر تقدّمك هنا.',
+      actionLabel:'ابدأ التدريب',
+      actionRoute:{ screen:'sections' },
+      extraClass:'empty-state-compact'
+    }) : ''}
+
     <div class="b5-progress-grid">
       <section class="b5-card b5-article-card">
         <h3 class="b5-card-title">الإتقان حسب النوع</h3>
@@ -10782,7 +10810,14 @@ function renderMasteredList(){
     </div>
     ${entries.length
       ? `<div class="mastered-list">${rows}</div>`
-      : `<div class="empty-line">لم تُعلِّم أي كلمة كمتقنة بعد. أثناء المراجعة، اضغط «أتقنتها» لإزالتها من قوائم المراجعة.</div>`}
+      : emptyStateHtml({
+          icon:'check',
+          title:'لم تُعلِّم أي كلمة كمتقنة بعد',
+          text:'أثناء المراجعة، اضغط «أتقنتها» لإزالتها من قوائم المراجعة.',
+          actionLabel:'اذهب إلى المراجعة',
+          actionRoute:{ screen:'review' },
+          extraClass:'empty-line'
+        })}
   `;
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'progress'}));
   app.querySelectorAll('[data-restore-wid]').forEach(el=>{
@@ -11204,14 +11239,16 @@ function renderExercise(){
     app.innerHTML = `
       ${headerHtml(true,'رجوع للأقسام')}
       <div class="cat-title"><h2>${cat.ar}</h2><span class="cat-sub"><span class="de" lang="de" dir="ltr">${cat.de}</span>${miniSpeak(speakText(cat))}</span></div>
-      <div class="done-card">
-        <h2>أتقنت كل كلمات هذا القسم في هذا التمرين</h2>
-        <p>جرّب وضعًا آخر لنفس القسم أو انتقل إلى قسم جديد.</p>
-      </div>
-      <div class="next-row"><button class="backbtn" id="toModes">أوضاع أخرى لهذا القسم</button></div>
+      ${emptyStateHtml({
+        icon:'book',
+        title:'أتقنت كل كلمات هذا القسم',
+        text:'جرّب وضعًا آخر لنفس القسم أو انتقل إلى قسم جديد.',
+        actionLabel:'أوضاع أخرى لهذا القسم',
+        actionId:'toModes',
+        actionRoute:{ screen:'modes' }
+      })}
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
-    document.getElementById('toModes').addEventListener('click', ()=> go({screen:'modes'}));
     return;
   }
 
@@ -11339,6 +11376,30 @@ function allSkippedMessageHtml(){
   return `<h2>تخطّيت كل كلمات هذه الجلسة</h2><p>لا مشكلة — لم يتغيّر تقدّمك. يمكنك العودة للمراجعة في أي وقت.</p>`;
 }
 
+function emptyStateHtml(opts){
+  const o = opts || {};
+  const icons = {
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 004 21V5.5z"/><path d="M4 18.5A2.5 2.5 0 016.5 16H20"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'
+  };
+  const icon = icons[o.icon] || icons.book;
+  const extra = o.extraClass ? ' ' + o.extraClass : '';
+  const idAttr = o.actionId ? ` id="${escapeAttr(o.actionId)}"` : '';
+  const routeAttr = o.actionRoute ? ` data-empty-route="${escapeAttr(JSON.stringify(o.actionRoute))}"` : '';
+  const action = o.actionLabel
+    ? `<button type="button" class="empty-state-action"${idAttr}${routeAttr}>${escapeHtml(o.actionLabel)}</button>`
+    : '';
+  return `<div class="empty-state${extra}">
+    <span class="empty-state-icon" aria-hidden="true">${icon}</span>
+    <p class="empty-state-title">${escapeHtml(o.title || '')}</p>
+    ${o.text ? `<p class="empty-state-text">${escapeHtml(o.text)}</p>` : ''}
+    ${action}
+  </div>`;
+}
+
 function attachReviewControls(opts){
   const skipBtn = document.getElementById('reviewSkipBtn');
   const masteredBtn = document.getElementById('reviewMasteredBtn');
@@ -11376,7 +11437,9 @@ function renderReviewCat(cat){
     backScreen:'modes', backLabel:'رجوع لأوضاع القسم',
     headerTitle: cat.ar,
     headerSub: `مراجعة القسم · ${cat.de}${miniSpeak(speakText(cat))}`,
-    emptyMsg: 'مفيش كلمات في هذا القسم لسه.',
+    emptyMsg: 'لا توجد كلمات في هذا القسم.',
+    emptyActionLabel: 'العودة لأوضاع القسم',
+    emptyActionRoute: { screen:'modes', catId: cat.id },
     rebuild: ()=>{ exState = null; renderReviewCat(cat); }
   });
 }
@@ -11386,6 +11449,21 @@ function renderReviewCat(cat){
 // offers it back as plain MCQ / Written practice (mode picker up top). ----
 function renderGlobalReviewModes(){
   const pool = learnedPool();
+  if(pool.length === 0){
+    app.innerHTML = `
+      ${headerHtml(true,'رجوع للرئيسية')}
+      <div class="screen-head screen-head-global"><h2>مراجعة شاملة</h2></div>
+      ${emptyStateHtml({
+        icon:'book',
+        title:'لا توجد كلمات للمراجعة بعد',
+        text:'تدرّب على أي قسم وأجب إجابة صحيحة، ثم عُد إلى هنا.',
+        actionLabel:'ابدأ التدريب',
+        actionRoute:{ screen:'sections' }
+      })}
+    `;
+    document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
+    return;
+  }
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
     <div class="screen-head screen-head-global">
@@ -11433,7 +11511,13 @@ function renderGlobalReviewStep(actualMode){
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة شاملة</h2></div>
-      <div class="done-card"><h2>لسه مفيش كلمات كفاية للمراجعة</h2><p>ابدأ تدرّب على أي قسم الأول (وجاوب صح على شوية كلمات)، وبعدين ارجع هنا تراجعها كلها مع بعض.</p></div>
+      ${emptyStateHtml({
+        icon:'book',
+        title:'لا توجد كلمات للمراجعة بعد',
+        text:'تدرّب على أي قسم وأجب إجابة صحيحة، ثم عُد إلى هنا.',
+        actionLabel:'ابدأ التدريب',
+        actionRoute:{ screen:'sections' }
+      })}
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
     return;
@@ -11478,6 +11562,21 @@ function renderGlobalReviewStep(actualMode){
 function renderDifficultModes(){
   const mcqN = difficultPool('mcq').length;
   const writtenN = difficultPool('written').length;
+  if(mcqN + writtenN === 0){
+    app.innerHTML = `
+      ${headerHtml(true,'رجوع للرئيسية')}
+      <div class="screen-head screen-head-difficult"><h2>الكلمات الصعبة</h2></div>
+      ${emptyStateHtml({
+        icon:'book',
+        title:'لا توجد كلمات صعبة بعد',
+        text:'ستظهر هنا الكلمات التي تخطئ فيها أثناء التدريب العادي.',
+        actionLabel:'ابدأ التدريب',
+        actionRoute:{ screen:'sections' }
+      })}
+    `;
+    document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
+    return;
+  }
   app.innerHTML = `
     ${headerHtml(true,'رجوع للرئيسية')}
     <div class="screen-head screen-head-difficult">
@@ -11524,7 +11623,13 @@ function renderDifficultStep(actualMode){
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>بنك الكلمات الصعبة</h2></div>
-      <div class="done-card"><h2>مفيش كلمات صعبة دلوقتي في وضع ${modeLabel(actualMode)} </h2><p>كل الكلمات اللي جربتها في الوضع ده متقنها كويس، أو لسه ماجربتش أي كلمة فيه خالص. كمّل تدريب عادي وارجع هنا لما تلاقي كلمات بتغلط فيها.</p></div>
+      ${emptyStateHtml({
+        icon:'book',
+        title:'لا توجد كلمات صعبة بعد',
+        text:`ستظهر هنا الكلمات التي تخطئ فيها في وضع ${modeLabel(actualMode)} أثناء التدريب.`,
+        actionLabel:'ابدأ التدريب',
+        actionRoute:{ screen:'sections' }
+      })}
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
     return;
@@ -11571,7 +11676,13 @@ function renderReviewScreen(opts){
     app.innerHTML = `
       ${headerHtml(true, opts.backLabel)}
       <div class="cat-title"><h2>${opts.headerTitle}</h2></div>
-      <div class="done-card"><h2>مفيش كلمات كفاية للمراجعة لسه</h2><p>${opts.emptyMsg}</p></div>
+      ${emptyStateHtml({
+        icon:'book',
+        title:'أتقنت كل كلمات هذا القسم',
+        text:'لا توجد كلمات متبقية للمراجعة. يمكنك استعادتها من التقدّم ← كلمات أتقنتها.',
+        actionLabel: opts.emptyActionLabel || 'العودة',
+        actionRoute: opts.emptyActionRoute || { screen: opts.backScreen }
+      })}
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen: opts.backScreen}));
     return;
@@ -11861,10 +11972,15 @@ function renderStarredList(){
     ${pool.length > 0
       ? `<p class="list-action"><button type="button" class="text-link" id="startStarReviewBtn">اختبار الكلمات المفضلة</button></p>
          <div class="wl-list">${rows}</div>`
-      : `<div class="empty-line">
-          لم تقم بتمييز أي كلمات بعد.
-          <button type="button" class="text-link" id="browseSectionsBtn">تصفّح الأقسام</button>
-        </div>`}
+      : emptyStateHtml({
+          icon:'star',
+          title:'لم تقم بتمييز أي كلمات بعد',
+          text:'اضغط على النجمة بجانب أي كلمة لحفظها في المفضلة.',
+          actionLabel:'تصفّح الأقسام',
+          actionId:'browseSectionsBtn',
+          actionRoute:{ screen:'sections' },
+          extraClass:'empty-line'
+        })}
   `;
 
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
@@ -11874,8 +11990,6 @@ function renderStarredList(){
 
   const revBtn = document.getElementById('startStarReviewBtn');
   if(revBtn) revBtn.addEventListener('click', ()=> go({screen:'exercise', mode:'starredReview'}));
-  const browseBtn = document.getElementById('browseSectionsBtn');
-  if(browseBtn) browseBtn.addEventListener('click', ()=> go({screen:'sections'}));
 }
 
 function renderSrsReviewStep(){
@@ -11890,10 +12004,26 @@ function renderSrsReviewStep(){
 
   const queue = exState.queue;
   if(queue.length === 0){
+    const hasSrsRecords = Object.keys(srsStore || {}).length > 0;
+    const emptyHtml = hasSrsRecords
+      ? emptyStateHtml({
+          icon:'clock',
+          title:'لا توجد كلمات مستحقة اليوم',
+          text:'راجعت كل كلماتك في موعدها. عُد غدًا لمراجعات جديدة.',
+          actionLabel:'العودة إلى الرئيسية',
+          actionRoute:{ screen:'home' }
+        })
+      : emptyStateHtml({
+          icon:'clock',
+          title:'لا توجد مراجعات بعد',
+          text:'تدرّب على بعض الكلمات وستظهر هنا في موعد مراجعتها.',
+          actionLabel:'ابدأ التدريب',
+          actionRoute:{ screen:'sections' }
+        });
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة اليوم الذكية (SRS)</h2></div>
-      <div class="done-card"><h2>مفيش كلمات مستحقة للمراجعة دلوقتي </h2><p>كل الكلمات راجعتها في موعدها المحدد، استمر في تدريبك اليومي وسيتم جدولة مراجعات جديدة تلقائيًا.</p></div>
+      ${emptyHtml}
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
     return;
@@ -11946,7 +12076,13 @@ function renderStarredReviewStep(){
     app.innerHTML = `
       ${headerHtml(true,'رجوع للمميزة')}
       <div class="cat-title"><h2>تدريب الكلمات المميزة</h2></div>
-      <div class="done-card"><h2>لم تقم بتمييز أي كلمات بعد</h2><p>اضغط على علامة النجمة بجانب أي كلمة لحفظها وتدريبها هنا.</p></div>
+      ${emptyStateHtml({
+        icon:'star',
+        title:'لا توجد كلمات مفضّلة للتدريب',
+        text:'أضف كلمات إلى المفضلة أولًا، ثم ابدأ تدريب الكلمات المفضّلة.',
+        actionLabel:'تصفّح الأقسام',
+        actionRoute:{ screen:'sections' }
+      })}
     `;
     document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'starredList'}));
     return;
@@ -12389,6 +12525,17 @@ window.addEventListener('keydown', handleGlobalKeydown);
 
 // Global event delegation handler for all interactive UI elements
 document.addEventListener('click', (e) => {
+  // 0. shared empty-state action button
+  const emptyAction = e.target.closest('.empty-state-action[data-empty-route]');
+  if(emptyAction){
+    e.preventDefault();
+    try {
+      const route = JSON.parse(emptyAction.getAttribute('data-empty-route'));
+      if(route && typeof route === 'object') go(route);
+    } catch(err) {}
+    return;
+  }
+
   // 1. mini-speak button
   const speakBtn = e.target.closest('[data-speak]');
   if(speakBtn){

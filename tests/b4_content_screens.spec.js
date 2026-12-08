@@ -409,7 +409,7 @@ test.describe('Phase B4 content screens — approved brief', () => {
     expect(problems).toEqual([]);
   });
 
-  test('review empty and starred empty: one plain line and a text link', async ({ page }) => {
+  test('review empty and starred empty: shared empty state with one action', async ({ page }) => {
     const problems = watch(page);
     await seedExistingUser(page.context());
     await page.setViewportSize({ width: 360, height: 740 });
@@ -423,7 +423,8 @@ test.describe('Phase B4 content screens — approved brief', () => {
     await expect(page.locator('.screen-head-sections')).toBeVisible();
 
     await page.evaluate(() => go({ screen: 'starredList' }));
-    await expect(page.locator('.empty-line')).toContainText('لم تقم بتمييز أي كلمات بعد');
+    await expect(page.locator('.empty-line .empty-state-title')).toHaveText('لم تقم بتمييز أي كلمات بعد');
+    await expect(page.locator('.empty-line .empty-state-text')).toContainText('اضغط على النجمة');
     await expect(page.locator('.empty-line #browseSectionsBtn')).toBeVisible();
     await expect(page.locator('.wl-list')).toHaveCount(0);
     await page.locator('#browseSectionsBtn').click();

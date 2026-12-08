@@ -327,7 +327,7 @@ try {
         $stepErrors["HttpServer"] = "HTTP Server failed to respond on http://localhost:8000 within 5 seconds."
     }
 
-    # 4a. Playwright Verification Specs (6 Specs: offline_sw, sw_upgrade, viewport_overflow, cf_routing, sync_cross_device, review_skip_mastered)
+    # 4a. Playwright Verification Specs (7 Specs: offline_sw, sw_upgrade, viewport_overflow, cf_routing, sync_cross_device, review_skip_mastered, tablet_empty_states)
     Log-Output "`n[5/7] Running Playwright Verification Specs..."
     if ($stepResults["HttpServer"] -match "^PASS") {
         $pwSpecs = @(
@@ -360,6 +360,11 @@ try {
                 Key = "ReviewSkipMastered"
                 Title = "Review Skip / Mastered Controls"
                 File = "tests/review_skip_mastered.spec.js"
+            },
+            @{
+                Key = "TabletEmptyStates"
+                Title = "Tablet Layout (600-1023px) & Shared Empty States"
+                File = "tests/tablet_empty_states.spec.js"
             }
         )
 
@@ -428,6 +433,7 @@ try {
         $stepResults["CfRoutingPlaywright"] = "NOT MEASURED (Server failed)"
         $stepResults["CrossDeviceSync"] = "NOT MEASURED (Server failed)"
         $stepResults["ReviewSkipMastered"] = "NOT MEASURED (Server failed)"
+        $stepResults["TabletEmptyStates"] = "NOT MEASURED (Server failed)"
         Log-Output "  Playwright Tests: NOT MEASURED (Server failed)"
     }
 
@@ -860,7 +866,8 @@ $summaryLines.Add("  12. Sub-Path Hosting (/german-app/) : $($stepResults['SubPa
 $summaryLines.Add("  13. Cloudflare Pages Compatibility : $($stepResults['CfRoutingPlaywright'])")
 $summaryLines.Add("  14. Cross-Device Progress Sync : $($stepResults['CrossDeviceSync'])")
 $summaryLines.Add("  15. Review Skip / Mastered Controls : $($stepResults['ReviewSkipMastered'])")
-$summaryLines.Add("  16. Unit tests (vitest, full suite): $($stepResults['UnitTestsVitest'])")
+$summaryLines.Add("  16. Tablet Layout & Empty States : $($stepResults['TabletEmptyStates'])")
+$summaryLines.Add("  17. Unit tests (vitest, full suite): $($stepResults['UnitTestsVitest'])")
 $summaryLines.Add("")
 $summaryLines.Add("OFFLINE PWA METRICS:")
 $summaryLines.Add("  - $($offlineMetrics.Cards)")

@@ -264,7 +264,7 @@ test.describe('review skip / mastered controls', () => {
     // Reload the exercise: the mastered word must not come back from the pool.
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => typeof window.go === 'function');
-    await expect(page.locator('.done-card')).toContainText('لسه مفيش كلمات كفاية');
+    await expect(page.locator('.empty-state-title')).toHaveText('لا توجد كلمات للمراجعة بعد');
 
     await page.evaluate(() => go({ screen: 'review' }));
     await expect(page.locator('#globalReviewCard .review-row-count')).toHaveText('0');
