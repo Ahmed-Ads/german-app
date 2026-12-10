@@ -156,6 +156,9 @@ function buildSite(customSiteDir = null, options = {}) {
     { src: 'sync/merge_policy.js', dest: 'sync/merge_policy.js' },
     { src: 'sync/firebase_adapter.js', dest: 'sync/firebase_adapter.js' },
     { src: 'sync/sync_manager.js', dest: 'sync/sync_manager.js' },
+    { src: 'src/core/dates.js', dest: 'src/core/dates.js' },
+    { src: 'src/core/text.js', dest: 'src/core/text.js' },
+    { src: 'src/core/srs-pure.js', dest: 'src/core/srs-pure.js' },
     { src: 'vendor/firebase-sync.bundle.js', dest: 'vendor/firebase-sync.bundle.js' }
   ];
   for (const item of syncFiles) {

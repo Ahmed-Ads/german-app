@@ -330,3 +330,172 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
     await context.close();
   });
 });
+
+
+/**
+ * Stage 2 core-module upgrade scenario.
+ *
+ * The previous build is reconstructed by moving the pure src/core declarations
+ * back inline and labelling the cache v(N-1) (the refactor is verbatim, so this
+ * is exactly the v37 application code). It proves that a v37 client which never
+ * fetched src/core upgrades to v38, loads the modules, and still starts offline
+ * from the v38 cache after one reload.
+ */
+test.describe('Core module upgrade (v37 inline helpers -> v38 src/core modules)', () => {
+  let server = null;
+  let port = 0;
+  let fixtureDir = '';
+  let activeCacheName = '';
+
+  test.beforeAll(async () => {
+    const rootDir = path.resolve(__dirname, '..');
+    buildSite();
+    const siteDir = path.join(rootDir, 'site');
+    fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-core-upgrade-'));
+    copyRecursiveSync(siteDir, fixtureDir);
+
+    const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+    const mCache = swCode.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+    if (!mCache) throw new Error('Could not parse CACHE_NAME from sw.js');
+    activeCacheName = mCache[1];
+    const prevCacheName = activeCacheName.replace(/-v(\d+)$/, (_m, n) => '-v' + (Number(n) - 1));
+    if (prevCacheName === activeCacheName) throw new Error('CACHE_NAME must end in -v<number>');
+
+    // 1. Rebuild the previous index.html: core declarations inline, no core tags.
+    const coreNames = ['dates.js', 'text.js', 'srs-pure.js'];
+    let inline = '';
+    for (const name of coreNames) {
+      let code = fs.readFileSync(path.join(fixtureDir, 'src', 'core', name), 'utf8');
+      code = code.replace(/^\/\*![\s\S]*?\*\/\r?\n\r?\n/, '');
+      code = code.replace(/\r?\n\r?\nif \(typeof module[\s\S]*$/, '\n');
+      inline += '\n' + code;
+    }
+    const html = fs.readFileSync(path.join(fixtureDir, 'index.html'), 'utf8');
+    const coreTagRe = /\r?\n<script src="src\/core\/[^"]+"><\/script>/g;
+    const coreTags = html.match(coreTagRe) || [];
+    if (coreTags.length !== coreNames.length) {
+      throw new Error('expected ' + coreNames.length + ' core tags, found ' + coreTags.length);
+    }
+    const anchor = '<script>\n/* ======================= FIREBASE BUNDLE LAZY LOADER';
+    if (html.indexOf(anchor) === -1) throw new Error('inline app script anchor not found');
+    const prevHtml = html
+      .replace(coreTagRe, '')
+      .replace(anchor, '<script>' + inline + '\n/* ======================= FIREBASE BUNDLE LAZY LOADER');
+    fs.writeFileSync(path.join(fixtureDir, 'index.html'), prevHtml, 'utf8');
+
+    // 2. Previous sw.js: v(N-1) cache without the core precache entries.
+    const prevSw = fs.readFileSync(path.join(fixtureDir, 'sw.js'), 'utf8')
+      .replace(activeCacheName, prevCacheName)
+      .replace(/,\r?\n\s*'\.\/src\/core\/[^']+'/g, '');
+    if (prevSw.includes("'./src/core")) throw new Error('previous sw.js must not precache src/core');
+    if (!prevSw.includes("'" + prevCacheName + "'")) throw new Error('previous sw.js cache name missing');
+    fs.writeFileSync(path.join(fixtureDir, 'sw.js'), prevSw, 'utf8');
+
+    // 3. Serve the previous build.
+    server = createStaticServer(fixtureDir);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+    console.log('[Core-Upgrade] Previous build (' + prevCacheName + ') on http://127.0.0.1:' + port);
+  });
+
+  test.afterAll(async () => {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    if (fixtureDir && fs.existsSync(fixtureDir)) {
+      try {
+        fs.rmSync(fixtureDir, { recursive: true, force: true });
+      } catch (_) {}
+    }
+  });
+
+  test('upgrades v37 -> v38, loads the core modules, reloads cleanly and starts offline', async ({ browser }) => {
+    const rootDir = path.resolve(__dirname, '..');
+    const prevCacheName = activeCacheName.replace(/-v(\d+)$/, (_m, n) => '-v' + (Number(n) - 1));
+    const context = await browser.newContext({ serviceWorkers: 'allow' });
+    const page = await context.newPage();
+
+    const consoleErrors = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push('pageerror: ' + err.message));
+
+    try {
+      await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
+      await page.waitForFunction(async () => {
+        if (!navigator.serviceWorker) return false;
+        const reg = await navigator.serviceWorker.ready;
+        return !!reg && !!navigator.serviceWorker.controller;
+      }, { timeout: 20000 });
+
+      // The previous build is controlled by v(N-1) and never requested a core module.
+      const prevKeys = await page.evaluate(async (cacheName) => {
+        const cache = await caches.open(cacheName);
+        return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
+      }, prevCacheName);
+      expect(prevKeys.length).toBeGreaterThan(0);
+      expect(prevKeys.some((u) => u.startsWith('/src/core/'))).toBe(false);
+      expect(await page.evaluate(() => typeof window.todayStr)).toBe('function');
+
+      // Swap in the current build and trigger the real update check.
+      buildSite();
+      copyRecursiveSync(path.join(rootDir, 'site'), fixtureDir);
+      await page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.update();
+      });
+      await page.waitForFunction(
+        ({ active, previous }) =>
+          caches.keys().then((keys) => keys.includes(active) && !keys.includes(previous)),
+        { active: activeCacheName, previous: prevCacheName },
+        { timeout: 20000 }
+      );
+
+      // One reload under the v38 controller: modules come from the new cache.
+      await page.reload({ waitUntil: 'networkidle' });
+      const types = await page.evaluate(() => ({
+        todayStr: typeof todayStr,
+        addDaysToStr: typeof addDaysToStr,
+        daysBetween: typeof daysBetween,
+        escapeHtml: typeof escapeHtml,
+        escapeAttr: typeof escapeAttr,
+        normalizeDe: typeof normalizeDe,
+        arCount: typeof arCount,
+        isMasteredRecord: typeof isMasteredRecord,
+        shuffle: typeof shuffle,
+        emptyStateHtml: typeof emptyStateHtml
+      }));
+      for (const [name, type] of Object.entries(types)) {
+        expect(type, name + ' must be defined after the upgrade').toBe('function');
+      }
+
+      const activeKeys = await page.evaluate(async (cacheName) => {
+        const cache = await caches.open(cacheName);
+        return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
+      }, activeCacheName);
+      for (const file of ['dates', 'text', 'srs-pure']) {
+        expect(
+          activeKeys,
+          'v38 cache must precache src/core/' + file + '.js with the current ?v='
+        ).toContain('/src/core/' + file + '.js?v=' + activeCacheName.replace(/^.*-v/, ''));
+      }
+      expect(consoleErrors, 'no console errors during upgrade/reload').toEqual([]);
+
+      // Offline start from the v38 cache: shell, data and all core modules.
+      await context.setOffline(true);
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.locator('#app')).toBeVisible();
+      await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
+      await page.waitForSelector('.cat-card[data-cat]', { timeout: 15000 });
+      expect(await page.locator('.cat-card[data-cat]').count()).toBe(40);
+      expect(
+        await page.evaluate(() =>
+          typeof todayStr === 'function' && typeof escapeHtml === 'function' &&
+          typeof arCount === 'function' && typeof shuffle === 'function'
+        )
+      ).toBe(true);
+    } finally {
+      await context.setOffline(false).catch(() => {});
+      await context.close();
+    }
+  });
+});

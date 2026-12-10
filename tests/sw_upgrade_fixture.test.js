@@ -62,7 +62,7 @@ export function extractSwAssetArray(swContent, arrayName) {
 export function validateAssetsExist(assetList, targetDir) {
   const missing = [];
   for (const asset of assetList) {
-    let relFile = asset.replace(/^\.?\//, '');
+    let relFile = asset.replace(/^\.?\//, '').split('?')[0]; // ignore cache-busting ?v=N
     if (relFile === '' || relFile === '.') {
       relFile = 'index.html';
     }

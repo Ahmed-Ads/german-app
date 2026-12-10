@@ -33,7 +33,11 @@ function createTestContext() {
   const scripts = [...htmlContent.matchAll(/<script(?![^>]*src=)(?:[^>]*)>([\s\S]*?)<\/script>/gi)];
   if (scripts.length < 2) throw new Error('Could not find main script in index.html');
   const categoriesSource = fs.readFileSync(path.join(rootDir, 'data', 'categories.js'), 'utf8');
-  const mainScript = (categoriesSource + '\n' + scripts[1][1]).replace(/\ninit\(\);/g, '\n// init();');
+  // Stage 2: pure helpers now live in src/core (classic scripts loaded before the app script).
+  const coreSource = ['dates.js', 'text.js', 'srs-pure.js']
+    .map((file) => fs.readFileSync(path.join(rootDir, 'src', 'core', file), 'utf8'))
+    .join('\n');
+  const mainScript = (categoriesSource + '\n' + coreSource + '\n' + scripts[1][1]).replace(/\ninit\(\);/g, '\n// init();');
 
   const storageMap = new Map();
   const mockStorage = {

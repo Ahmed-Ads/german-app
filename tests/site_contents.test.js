@@ -61,7 +61,7 @@ describe('Site Build & Distribution Integrity (site/)', () => {
 
   it('contains all precached assets defined in sw.js', () => {
     for (const asset of precacheAssets) {
-      let relFile = asset.replace(/^\.\//, '');
+      let relFile = asset.replace(/^\.\//, '').split('?')[0];
       if (relFile === '' || relFile === '.') relFile = 'index.html';
       const filePath = path.join(tempSiteDir, relFile);
       expect(fs.existsSync(filePath), `Missing precached asset in site/: ${relFile}`).toBe(true);
@@ -103,6 +103,9 @@ describe('Site Build & Distribution Integrity (site/)', () => {
       'sync/merge_policy.js',
       'sync/firebase_adapter.js',
       'sync/sync_manager.js',
+      'src/core/dates.js',
+      'src/core/text.js',
+      'src/core/srs-pure.js',
       'vendor/firebase-sync.bundle.js',
       'fonts/fonts.css',
       'fonts/OFL-IBM-Plex.txt',

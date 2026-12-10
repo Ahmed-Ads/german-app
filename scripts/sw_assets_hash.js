@@ -29,7 +29,7 @@ function computeSwAssetsState() {
 
   const assets = [...extractArray(swCode, 'CRITICAL_ASSETS'), ...extractArray(swCode, 'OPTIONAL_ASSETS')]
     .filter(a => a !== './' && !a.endsWith('.html'))
-    .map(a => a.replace(/^\.\//, ''))
+    .map(a => a.replace(/^\.\//, '').split('?')[0]) // strip cache-busting ?v=N
     .sort();
 
   const hash = crypto.createHash('sha256');
