@@ -22,7 +22,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -158,7 +158,7 @@ function buildSandbox() {
 describe('TASK 1 — Star Button: SVG markup and aria-pressed', () => {
 
   it('starGlyph() is defined in index.html and returns SVG with both path classes', () => {
-    const starGlyphCode = extractFunction(html, 'starGlyph');
+    const starGlyphCode = loadFunction('starGlyph');
     const starGlyph = new Function(`${starGlyphCode}\nreturn starGlyph;`)();
     const result = starGlyph();
     expect(result).toContain('<svg');
@@ -283,15 +283,15 @@ describe('TASK 2 — Skip button handler & toast dismiss safety', () => {
 
   it('dismissActionToast is defined in index.html and removes active toast from DOM', () => {
     expect(html).toContain('function dismissActionToast()');
-    const dismissCode = extractFunction(html, 'dismissActionToast');
+    const dismissCode = loadFunction('dismissActionToast');
     expect(dismissCode).toContain("getElementById('appActionToast')");
     expect(dismissCode).toContain('classList.remove');
     expect(dismissCode).toContain('remove');
   });
 
   it('navigation choke points go() and render() call dismissActionToast', () => {
-    const goCode = extractFunction(html, 'go');
-    const renderCode = extractFunction(html, 'render');
+    const goCode = loadFunction('go');
+    const renderCode = loadFunction('render');
     expect(goCode).toContain('dismissActionToast()');
     expect(renderCode).toContain('dismissActionToast()');
   });
@@ -339,7 +339,7 @@ describe('TASK 3 — refreshGoalDisplay updates the header goal counter', () => 
   });
 
   it('refreshGoalDisplay is called inside applyResult in index.html', () => {
-    const applyResultCode = extractFunction(html, 'applyResult');
+    const applyResultCode = loadFunction('applyResult');
     expect(applyResultCode).toContain('refreshGoalDisplay()');
   });
 
@@ -364,9 +364,9 @@ describe('TASK 3 — refreshGoalDisplay updates the header goal counter', () => 
     sb.recordActivity(false);
     sb.stats().todayCount = 2;
 
-    const refreshCode = extractFunction(html, 'refreshGoalDisplay');
-    const todayStrCode = extractFunction(html, 'todayStr');
-    const daysBetweenCode = extractFunction(html, 'daysBetween');
+    const refreshCode = loadFunction('refreshGoalDisplay');
+    const todayStrCode = loadFunction('todayStr');
+    const daysBetweenCode = loadFunction('daysBetween');
 
     const statsRef = sb.stats();
 
@@ -399,8 +399,8 @@ describe('TASK 3 — refreshGoalDisplay updates the header goal counter', () => 
       },
     };
 
-    const refreshCode = extractFunction(html, 'refreshGoalDisplay');
-    const todayStrCode = extractFunction(html, 'todayStr');
+    const refreshCode = loadFunction('refreshGoalDisplay');
+    const todayStrCode = loadFunction('todayStr');
     const statsRef = sb.stats();
 
     const fn = new Function(
@@ -420,7 +420,7 @@ describe('TASK 3 — refreshGoalDisplay updates the header goal counter', () => 
   });
 
   it('applyResult calls refreshGoalDisplay after recording activity', () => {
-    const applyResultCode = extractFunction(html, 'applyResult');
+    const applyResultCode = loadFunction('applyResult');
     const recordIdx = applyResultCode.indexOf('recordActivity');
     const refreshIdx = applyResultCode.indexOf('refreshGoalDisplay');
     expect(recordIdx).toBeGreaterThanOrEqual(0);

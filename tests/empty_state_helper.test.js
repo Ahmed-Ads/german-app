@@ -1,27 +1,9 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { describe, it, expect } from 'vitest';
+import { loadFunctions } from './helpers/app-source.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT = path.resolve(__dirname, '..');
-const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-
-// emptyStateHtml contains nested template literals, so slice it up to the next
-// top-level function instead of using the brace-matcher in extract_written.js.
-function extractTopLevelFunction(source, name) {
-  const start = source.indexOf(`function ${name}(`);
-  if (start === -1) throw new Error(`Function ${name} not found in index.html`);
-  const next = source.indexOf('\nfunction ', start + 1);
-  return source.slice(start, next === -1 ? undefined : next);
-}
-
-const code = [
-  extractTopLevelFunction(html, 'escapeHtml'),
-  extractTopLevelFunction(html, 'escapeAttr'),
-  extractTopLevelFunction(html, 'emptyStateHtml')
-].join('\n');
+// loadFunctions is brace/string/template aware, so nested template literals in
+// emptyStateHtml are handled without a bespoke extractor.
+const code = loadFunctions(['escapeHtml', 'escapeAttr', 'emptyStateHtml']);
 
 const { emptyStateHtml } = new Function(`${code}\nreturn { emptyStateHtml };`)();
 

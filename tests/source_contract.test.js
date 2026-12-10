@@ -1,0 +1,220 @@
+/**
+ * tests/source_contract.test.js
+ *
+ * Executable guards for the "must never change" list in
+ * audit/architecture/ARCHITECTURE_AUDIT.md section 7.2.
+ *
+ * These tests intentionally read the real repository files. They are not
+ * layout tests for the future src/ split; they protect user data and runtime
+ * contracts that a refactor must preserve byte-for-byte.
+ */
+
+import fs from 'fs';
+import path from 'path';
+import vm from 'vm';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
+import { describe, it, expect } from 'vitest';
+import { getAppSourcePaths, loadBlock } from './helpers/app-source.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+const require = createRequire(import.meta.url);
+
+const EXPECTED_VOCAB_HASH = 'aaa98009565438932d7a6a86e6284fcf4d5c632de8f6f4f6bc54fcca2c42478a';
+
+function readRepoFile(relPath) {
+  const full = path.join(ROOT, relPath);
+  if (!fs.existsSync(full)) {
+    throw new Error(`Required contract file is missing: ${relPath} (${full})`);
+  }
+  return fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n');
+}
+
+function assertContains(haystack, needle, message) {
+  expect(haystack.includes(needle), `${message}\nMissing: ${needle}`).toBe(true);
+}
+
+function assertMatches(text, pattern, message) {
+  expect(pattern.test(text), `${message}\nPattern not found: ${pattern}`).toBe(true);
+}
+
+/** Python json.dumps(sort_keys=True, separators=(",", ":")) equivalent. */
+function canonicalJson(value) {
+  if (Array.isArray(value)) {
+    return '[' + value.map(canonicalJson).join(',') + ']';
+  }
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map((key) =>
+      JSON.stringify(key) + ':' + canonicalJson(value[key])
+    ).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+function sha256(text) {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+/** Evaluate data/categories.js in an isolated VM and normalise hasArticles. */
+function loadCategories() {
+  const file = path.join(ROOT, 'data', 'categories.js');
+  if (!fs.existsSync(file)) throw new Error('Missing vocabulary source: data/categories.js');
+  const source = fs.readFileSync(file, 'utf8') + '\n;globalThis.__CATEGORIES = CATEGORIES;';
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'data/categories.js' });
+  const categories = sandbox.__CATEGORIES;
+  expect(Array.isArray(categories), 'data/categories.js did not evaluate to a CATEGORIES array').toBe(true);
+  return categories.map((cat) => ({ ...cat, hasArticles: Boolean(cat.hasArticles) }));
+}
+
+describe('source contract: vocabulary is immutable', () => {
+  it('canonical vocabulary SHA-256 matches the published baseline', () => {
+    const categories = loadCategories();
+    const hash = sha256(canonicalJson(categories));
+    expect(hash, `Canonical vocabulary hash changed!\nExpected: ${EXPECTED_VOCAB_HASH}\nActual:   ${hash}`).toBe(EXPECTED_VOCAB_HASH);
+  });
+
+  it('vocabulary file still contains 40 categories and 1,601 words', () => {
+    const categories = loadCategories();
+    const wordCount = categories.reduce((sum, cat) => sum + (Array.isArray(cat.words) ? cat.words.length : 0), 0);
+    expect(categories.length, `Category count changed (expected 40, got ${categories.length})`).toBe(40);
+    expect(wordCount, `Word count changed (expected 1601, got ${wordCount})`).toBe(1601);
+  });
+
+  it('vocab_baseline.json agrees with data/categories.js', () => {
+    const baselinePath = path.join(ROOT, 'vocab_baseline.json');
+    expect(fs.existsSync(baselinePath), 'vocab_baseline.json is missing').toBe(true);
+    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+    const hash = sha256(canonicalJson(baseline));
+    expect(hash, `vocab_baseline.json hash changed!\nExpected: ${EXPECTED_VOCAB_HASH}\nActual:   ${hash}`).toBe(EXPECTED_VOCAB_HASH);
+  });
+});
+
+describe('source contract: localStorage key names', () => {
+  it('STORAGE_KEYS keeps every existing key and value', () => {
+    const block = loadBlock('const STORAGE_KEYS = {', '};');
+    const declared = {};
+    for (const match of block.matchAll(/([A-Z_]+)\s*:\s*'([^']+)'/g)) {
+      declared[match[1]] = match[2];
+    }
+    expect(declared, `STORAGE_KEYS changed!\nActual: ${JSON.stringify(declared, null, 2)}`).toEqual({
+      PROGRESS: 'german-arabic-progress-v1',
+      STATS: 'german-arabic-stats-v1',
+      STARRED: 'deutsch_starred_v1',
+      SRS: 'deutsch_srs_v1',
+      DAILY_GOAL: 'deutsch_daily_goal_v1',
+      SCHEMA: 'deutsch_schema_version'
+    });
+  });
+
+  it('raw legacy key literals used by migrations are still present', () => {
+    const html = fs.readFileSync(getAppSourcePaths().index, 'utf8');
+    for (const key of [
+      'german-arabic-progress-v1',
+      'german-arabic-stats-v1',
+      'deutsch_starred_v1',
+      'deutsch_srs_v1',
+      'deutsch_daily_goal_v1',
+      'deutsch_schema_version'
+    ]) {
+      assertContains(html, key, `Legacy storage key ${key} disappeared from index.html`);
+    }
+  });
+});
+
+describe('source contract: cloud sync payload', () => {
+  it('createCloudPayload keeps the exact 8-key shape and schemaVersion 1', () => {
+    const SyncMergePolicy = require('../sync/merge_policy.js');
+    const payload = SyncMergePolicy.createCloudPayload({}, []);
+    expect(Object.keys(payload).sort(), 'Cloud payload top-level keys changed').toEqual([
+      'dailyGoal', 'dataVersion', 'progress', 'schemaVersion', 'srs', 'starred', 'stats', 'updatedAt'
+    ]);
+    expect(payload.schemaVersion, 'Cloud payload schemaVersion must stay 1').toBe(1);
+    expect(payload.updatedAt, 'Cloud payload updatedAt must be an ISO string').toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('mergeFullUserData also emits schemaVersion 1 with the same keys', () => {
+    const SyncMergePolicy = require('../sync/merge_policy.js');
+    const merged = SyncMergePolicy.mergeFullUserData({}, {}, []);
+    expect(Object.keys(merged).sort(), 'Merged cloud payload top-level keys changed').toEqual([
+      'dailyGoal', 'dataVersion', 'progress', 'schemaVersion', 'srs', 'starred', 'stats', 'updatedAt'
+    ]);
+    expect(merged.schemaVersion, 'Merged payload schemaVersion must stay 1').toBe(1);
+  });
+
+  it('validateCloudDocument rejects a future schemaVersion', () => {
+    const SyncMergePolicy = require('../sync/merge_policy.js');
+    const result = SyncMergePolicy.validateCloudDocument({ schemaVersion: 2 }, []);
+    expect(result.valid, 'schemaVersion 2 must remain invalid until an explicit migration exists').toBe(false);
+  });
+});
+
+describe('source contract: firestore.rules bounds', () => {
+  const rules = () => readRepoFile('firestore.rules');
+
+  it('owner placeholder fails closed and is retained in the repository', () => {
+    const text = rules();
+    assertContains(text, "request.auth.uid == 'ALLOWED_UID_PLACEHOLDER'",
+      'The fail-closed owner placeholder disappeared; production access would become unauthenticated');
+    assertContains(text, 'ALLOWED_UID_PLACEHOLDER',
+      'ALLOWED_UID_PLACEHOLDER must stay in the committed rules file');
+  });
+
+  it('top-level document keys and schemaVersion are unchanged', () => {
+    const text = rules();
+    for (const key of ['schemaVersion', 'dataVersion', 'updatedAt', 'progress', 'stats', 'starred', 'srs', 'dailyGoal']) {
+      assertContains(text, `'${key}'`, `Required cloud field ${key} is missing from firestore.rules`);
+    }
+    assertMatches(text, /schemaVersion\s*==\s*1/, 'firestore.rules must still require schemaVersion == 1');
+  });
+
+  it('structural bounds are unchanged', () => {
+    const text = rules();
+    const expectedBounds = [
+      [/progress\.size\(\)\s*<=\s*100/, 'progress map bound (<= 100)'],
+      [/stats\.size\(\)\s*<=\s*20/, 'stats map bound (<= 20)'],
+      [/starred\.size\(\)\s*<=\s*5000/, 'starred list bound (<= 5000)'],
+      [/srs\.size\(\)\s*<=\s*5000/, 'srs map bound (<= 5000)'],
+      [/dailyGoal\.size\(\)\s*<=\s*2/, 'dailyGoal map bound (<= 2)'],
+      [/dailyGoal\.target\s*>=\s*5/, 'dailyGoal minimum (5)'],
+      [/dailyGoal\.target\s*<=\s*200/, 'dailyGoal maximum (200)'],
+      [/updatedAt\.size\(\)\s*<=\s*40/, 'updatedAt length bound (<= 40)']
+    ];
+    for (const [pattern, label] of expectedBounds) {
+      assertMatches(text, pattern, `Firestore bound removed or changed: ${label}`);
+    }
+  });
+});
+
+describe('source contract: service worker assets', () => {
+  it('CACHE_NAME keeps its naming scheme and never goes below v37', () => {
+    const sw = readRepoFile('sw.js');
+    const match = sw.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+    expect(match, 'CACHE_NAME declaration is missing from sw.js').not.toBeNull();
+    const parsed = /^deutsch-lernen-v(\d+)$/.exec(match[1]);
+    expect(parsed, `CACHE_NAME must look like deutsch-lernen-v<number>, got ${match[1]}`).not.toBeNull();
+    expect(Number(parsed[1]), 'CACHE_NAME went backwards; it may only be bumped upwards').toBeGreaterThanOrEqual(37);
+  });
+
+  it('critical precache list still starts with the seven original assets', () => {
+    const sw = readRepoFile('sw.js');
+    const match = sw.match(/const\s+CRITICAL_ASSETS\s*=\s*\[([\s\S]*?)\];/);
+    expect(match, 'CRITICAL_ASSETS array is missing from sw.js').not.toBeNull();
+    const assets = match[1].split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+    // New critical assets may be appended (for example future core modules), but
+    // none of the original seven may be removed, renamed or reordered.
+    expect(assets.slice(0, 7), 'CRITICAL_ASSETS lost or changed an original asset; offline install would break').toEqual([
+      './',
+      './manifest.json',
+      './styles.css',
+      './data/categories.js',
+      './fonts/fonts.css',
+      './fonts/plex-arabic-400.woff2',
+      './fonts/plex-latin-400.woff2'
+    ]);
+  });
+});

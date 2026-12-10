@@ -2,12 +2,11 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { loadBlock } from './helpers/app-source.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const m = html.match(/\/\/ <ar-count>([\s\S]*?)\/\/ <\/ar-count>/);
-if (!m) throw new Error('ar-count block not found in index.html');
-const arCount = new Function(m[1] + '\nreturn arCount;')();
+const arCount = new Function(loadBlock('// <ar-count>', '// </ar-count>') + '\nreturn arCount;')();
 
 describe('arCount: Arabic counted-noun agreement', () => {
   it('keeps the existing label forms for 0, 1 and 11+', () => {

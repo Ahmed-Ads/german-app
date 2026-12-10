@@ -12,19 +12,17 @@ import { fileURLToPath } from 'url';
 import { SyncManager, STATES } from '../sync/sync_manager.js';
 import MemorySyncAdapter from '../sync/memory_adapter.js';
 import SyncMergePolicy from '../sync/merge_policy.js';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const indexPath = path.resolve(__dirname, '../index.html');
-const indexHtml = fs.readFileSync(indexPath, 'utf8');
 
 // Extract exact production functions from index.html
-const isSameViewCode = extractFunction(indexHtml, 'isSameView');
-const cloneViewCode = extractFunction(indexHtml, 'cloneView');
-const isExCode = extractFunction(indexHtml, 'isExerciseInProgress');
-const refCode = extractFunction(indexHtml, 'refreshAfterSync');
-const goCode = extractFunction(indexHtml, 'go');
+const isSameViewCode = loadFunction('isSameView');
+const cloneViewCode = loadFunction('cloneView');
+const isExCode = loadFunction('isExerciseInProgress');
+const refCode = loadFunction('refreshAfterSync');
+const goCode = loadFunction('go');
 
 const makeIndexScope = new Function(
   'render',

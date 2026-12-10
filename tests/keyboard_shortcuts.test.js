@@ -10,14 +10,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const indexPath = path.resolve(__dirname, '../index.html');
-const html = fs.readFileSync(indexPath, 'utf8');
 
-const code = extractFunction(html, 'handleGlobalKeydown');
+const code = loadFunction('handleGlobalKeydown');
 const handleGlobalKeydown = new Function(`
   ${code}
   return handleGlobalKeydown;

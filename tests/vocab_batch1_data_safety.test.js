@@ -18,6 +18,7 @@ import fs from 'fs';
 import path from 'path';
 import vm from 'vm';
 import { execSync } from 'child_process';
+import { loadFunction } from './helpers/app-source.js';
 import SyncMergePolicy from '../sync/merge_policy.js';
 import { SyncManager } from '../sync/sync_manager.js';
 import MemorySyncAdapter from '../sync/memory_adapter.js';
@@ -26,12 +27,8 @@ const CATEGORIES = JSON.parse(fs.readFileSync('vocab_baseline.json', 'utf8'));
 const retiredIds = JSON.parse(fs.readFileSync('vocab_ids_retired.json', 'utf8'));
 const retiredSet = new Set(retiredIds);
 
-const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-
 function extractFn(name) {
-  const m = html.match(new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\([\\s\\S]*?\\n\\}`));
-  if (!m) throw new Error(`Function ${name} not found in index.html`);
-  return m[0];
+  return loadFunction(name);
 }
 
 describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {

@@ -2,19 +2,17 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const indexPath = path.resolve(__dirname, '../index.html');
-const html = fs.readFileSync(indexPath, 'utf8');
 
 const categories = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../vocab_baseline.json'), 'utf8'));
 
 // Extract REAL functions from index.html (no copies)
-const shuffleCode = extractFunction(html, 'shuffle');
-const pluralDistCode = extractFunction(html, 'pluralDistractors');
-const mcqDistCode = extractFunction(html, 'buildMcqDistractors');
+const shuffleCode = loadFunction('shuffle');
+const pluralDistCode = loadFunction('pluralDistractors');
+const mcqDistCode = loadFunction('buildMcqDistractors');
 
 const shuffle = new Function(`${shuffleCode}\nreturn shuffle;`)();
 const pluralDistractors = new Function('CATEGORIES', 'shuffle', `${pluralDistCode}\nreturn pluralDistractors;`)(categories, shuffle);

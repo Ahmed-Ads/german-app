@@ -17,6 +17,7 @@ import path from 'path';
 import vm from 'vm';
 import SyncMergePolicy from '../sync/merge_policy.js';
 import { validateBackupData } from './unit_fixes.test.js';
+import { loadFunction } from './helpers/app-source.js';
 
 import { execSync } from 'child_process';
 const categoriesJson = execSync(`node "${path.join(__dirname, '../scripts/extract_categories_ast.js')}"`, { encoding: 'utf8' });
@@ -537,12 +538,7 @@ describe('Fail-Safe Behavior when Legacy Map Missing (DO 3)', () => {
 });
 
 describe('Runtime Double-Key Absence & Property Test (DO 2 & 5d)', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  function extractFn(name) {
-    const m = html.match(new RegExp(`function\\s+${name}\\s*\\([\\s\\S]*?\\n\\}`));
-    if (!m) throw new Error(`Function ${name} not found in index.html`);
-    return m[0];
-  }
+  const extractFn = (name) => loadFunction(name);
 
   function createRuntimeContext() {
     const code = `

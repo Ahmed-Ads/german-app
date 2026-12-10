@@ -15,7 +15,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
-import { extractFunction } from './extract_written.js';
+import { loadFunctions } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,7 +32,7 @@ const names = [
   'hasExistingUserData',
   'savePromptEligible'
 ];
-const source = names.map(name => extractFunction(html, name)).join('\n');
+const source = loadFunctions(names);
 const api = new Function(`${source}\nreturn { ${names.join(', ')} };`)();
 
 describe('Phase B3 greeting (time of day)', () => {

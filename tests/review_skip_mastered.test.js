@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction, loadFunctions } from './helpers/app-source.js';
 import SyncMergePolicy from '../sync/merge_policy.js';
 import { SyncManager } from '../sync/sync_manager.js';
 import MemorySyncAdapter from '../sync/memory_adapter.js';
@@ -85,22 +85,22 @@ function makeSandbox(initialSrs = {}) {
     `const SRS_INTERVALS = ${JSON.stringify(SRS_INTERVALS)};`,
     `let srsStore = ${JSON.stringify(initialSrs)};`,
     `let exState = null;`,
-    extractFunction(html, 'todayStr'),
-    extractFunction(html, 'addDaysToStr'),
-    extractFunction(html, 'resolveWordId'),
-    extractFunction(html, 'saveSrsSoon'),
-    extractFunction(html, 'loadSrs'),
-    extractFunction(html, 'isMasteredRecord'),
-    extractFunction(html, 'isMastered'),
-    extractFunction(html, 'masteredSrsEntries'),
-    extractFunction(html, 'setMastered'),
-    extractFunction(html, 'restoreMastered'),
-    extractFunction(html, 'updateSrs'),
-    extractFunction(html, 'allSkippedMessageHtml'),
-    extractFunction(html, 'threshFor'),
-    extractFunction(html, 'learnedPool'),
-    extractFunction(html, 'difficultPool'),
-    extractFunction(html, 'validateBackupData')
+    loadFunction('todayStr'),
+    loadFunction('addDaysToStr'),
+    loadFunction('resolveWordId'),
+    loadFunction('saveSrsSoon'),
+    loadFunction('loadSrs'),
+    loadFunction('isMasteredRecord'),
+    loadFunction('isMastered'),
+    loadFunction('masteredSrsEntries'),
+    loadFunction('setMastered'),
+    loadFunction('restoreMastered'),
+    loadFunction('updateSrs'),
+    loadFunction('allSkippedMessageHtml'),
+    loadFunction('threshFor'),
+    loadFunction('learnedPool'),
+    loadFunction('difficultPool'),
+    loadFunction('validateBackupData')
   ].join('\n');
 
   const factory = new Function(
@@ -330,19 +330,19 @@ describe('UI wiring (structural guards)', () => {
   });
 
   it('shared review flows offer only mcq and written question types', () => {
-    const shared = [
+    const shared = loadFunctions([
       'renderGlobalReviewStep',
       'renderDifficultStep',
       'renderSrsReviewStep',
       'renderStarredReviewStep'
-    ].map(fn => extractFunction(html, fn)).join('\n');
+    ]);
 
     expect(shared).toContain('renderQuestion(realCat, actualMode');
     expect(shared).toContain("renderQuestion(realCat, item.box >= 2 ? 'written' : 'mcq'");
     expect(shared).toContain("renderQuestion(realCat, 'mcq'");
     expect(shared).not.toMatch(/'article'|'plural'|'listen'/);
 
-    const pickers = extractFunction(html, 'renderGlobalReviewModes') + extractFunction(html, 'renderDifficultModes');
+    const pickers = loadFunction('renderGlobalReviewModes') + loadFunction('renderDifficultModes');
     expect(pickers).toContain('data-gmode="mcq"');
     expect(pickers).toContain('data-gmode="written"');
     expect(pickers).not.toMatch(/data-[gd]mode="(article|plural|listen)"/);

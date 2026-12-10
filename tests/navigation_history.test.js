@@ -13,17 +13,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const indexPath = path.resolve(__dirname, '../index.html');
-const html = fs.readFileSync(indexPath, 'utf8');
 
-const cloneViewCode = extractFunction(html, 'cloneView');
-const isSameViewCode = extractFunction(html, 'isSameView');
-const goCode = extractFunction(html, 'go');
-const goBackCode = extractFunction(html, 'goBack');
+const cloneViewCode = loadFunction('cloneView');
+const isSameViewCode = loadFunction('isSameView');
+const goCode = loadFunction('go');
+const goBackCode = loadFunction('goBack');
 
 describe('I1: Navigation & History Integration', () => {
   let mockHistory;

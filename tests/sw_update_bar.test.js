@@ -13,14 +13,14 @@ import fs from 'fs';
 import path from 'path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const indexPath = path.resolve(__dirname, '../index.html');
 const html = fs.readFileSync(indexPath, 'utf8');
 
-const showUpdateBarCode = extractFunction(html, 'showUpdateBar');
+const showUpdateBarCode = loadFunction('showUpdateBar');
 
 export function extractFirstInlineScript(source) {
   const match = source.match(/<script>([\s\S]*?)<\/script>/);

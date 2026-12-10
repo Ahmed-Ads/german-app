@@ -12,16 +12,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const indexPath = path.resolve(__dirname, '../index.html');
-const html = fs.readFileSync(indexPath, 'utf8');
 
-const requestStorageCode = extractFunction(html, 'requestPersistentStorageOnce');
-const getLastBackupDateCode = extractFunction(html, 'getLastBackupDate');
-const shouldShowBackupReminderCode = extractFunction(html, 'shouldShowBackupReminder');
+const requestStorageCode = loadFunction('requestPersistentStorageOnce');
+const getLastBackupDateCode = loadFunction('getLastBackupDate');
+const shouldShowBackupReminderCode = loadFunction('shouldShowBackupReminder');
 
 describe('I2: Persistent Storage & Backup Reminder Logic', () => {
   let mockLocalStorage;

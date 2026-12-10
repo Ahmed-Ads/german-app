@@ -2,15 +2,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const indexPath = path.resolve(__dirname, '../index.html');
-const html = fs.readFileSync(indexPath, 'utf8');
 
 // Extract the REAL resetAllProgress function from index.html (no copies)
-const resetCode = extractFunction(html, 'resetAllProgress');
+const resetCode = loadFunction('resetAllProgress');
 
 describe('M2 - resetAllProgress cloud sync and stamp key cleanup', () => {
   let mockLocalStorage;

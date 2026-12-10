@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractFunction } from './extract_written.js';
+import { loadFunction } from './helpers/app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,7 +28,7 @@ const indexPath = path.resolve(__dirname, '../index.html');
 const html = fs.readFileSync(indexPath, 'utf8');
 
 // Extract real helper from index.html
-const renderUmlautBarCode = extractFunction(html, 'renderUmlautBar');
+const renderUmlautBarCode = loadFunction('renderUmlautBar');
 
 class MockEvent {
   constructor(type, options = {}) {
