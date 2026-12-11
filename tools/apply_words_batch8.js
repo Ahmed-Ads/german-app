@@ -94,6 +94,9 @@ function extractCategoriesAndVerbForms(htmlContent, categoriesSource) {
         removeItem: () => {}
       }
     },
+    // Stage 3: the inline script installs storage hooks at load time.
+    // The vocab transform only needs CATEGORIES/VERB_FORMS, so a no-op port is enough.
+    appStorage: { setHooks() {}, get() { return null; }, set() {}, remove() {} },
     navigator: {
       language: 'de',
       languages: ['de'],

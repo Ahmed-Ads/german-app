@@ -7,8 +7,10 @@ const match = html.match(/\/\* =+ SPEECH & VOICE SELECTION =+ \*\/([\s\S]*?)let 
 if (!match) throw new Error('Could not find SPEECH & VOICE SELECTION block in index.html');
 
 const moduleCode = match[1];
+// Stage 3: the voice module uses the shared key constants from src/data/keys.js.
+const keysCode = fs.readFileSync('src/data/keys.js', 'utf8');
 const sandbox = { window: {}, appStorage: null };
-const fn = new Function('window', 'appStorage', `${moduleCode}\nreturn VoiceSelection;`);
+const fn = new Function('window', 'appStorage', `${keysCode}\n${moduleCode}\nreturn VoiceSelection;`);
 const VoiceSelection = fn(sandbox.window, sandbox.appStorage);
 const { isGermanVoice, isFemaleVoice, isMaleVoice, selectVoice, createVoiceManager } = VoiceSelection;
 

@@ -106,6 +106,8 @@ describe('Site Build & Distribution Integrity (site/)', () => {
       'src/core/dates.js',
       'src/core/text.js',
       'src/core/srs-pure.js',
+      'src/data/keys.js',
+      'src/data/storage-port.js',
       'vendor/firebase-sync.bundle.js',
       'fonts/fonts.css',
       'fonts/OFL-IBM-Plex.txt',

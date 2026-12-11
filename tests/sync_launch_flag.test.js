@@ -280,8 +280,10 @@ describe('Cross-Device Sync Launch Flag & Session Retention', () => {
         stats: {},
         starredSet: new Set(),
         srsStore: {},
-        appStorage: { set: vi.fn() },
+        appStorage: { set: vi.fn(), get: (k) => mockLocalStorage.getItem(k) },
         STORAGE_KEYS: { PROGRESS: 'p', STATS: 's', DAILY_GOAL: 'dg' },
+        SYNC_ENABLED_KEY: 'deutsch_sync_enabled',
+        SYNC_REDIRECT_PENDING_KEY: 'deutsch_sync_redirect_pending',
         saveStarredSoon: vi.fn(),
         saveSrsSoon: vi.fn(),
         setDailyGoalUpdatedAt: vi.fn()

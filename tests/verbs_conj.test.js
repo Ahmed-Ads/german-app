@@ -37,7 +37,10 @@ function createTestContext() {
   const coreSource = ['dates.js', 'text.js', 'srs-pure.js']
     .map((file) => fs.readFileSync(path.join(rootDir, 'src', 'core', file), 'utf8'))
     .join('\n');
-  const mainScript = (categoriesSource + '\n' + coreSource + '\n' + scripts[1][1]).replace(/\ninit\(\);/g, '\n// init();');
+  const dataSource = ['keys.js', 'storage-port.js']
+    .map((file) => fs.readFileSync(path.join(rootDir, 'src', 'data', file), 'utf8'))
+    .join('\n');
+  const mainScript = (categoriesSource + '\n' + coreSource + '\n' + dataSource + '\n' + scripts[1][1]).replace(/\ninit\(\);/g, '\n// init();');
 
   const storageMap = new Map();
   const mockStorage = {

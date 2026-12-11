@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
 import { loadFunction } from './helpers/app-source.js';
+
+const require = createRequire(import.meta.url);
+const { STORAGE_RESET_KEYS } = require('../src/data/keys.js');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -64,6 +68,7 @@ describe('M2 - resetAllProgress cloud sync and stamp key cleanup', () => {
       'window',
       'appStorage',
       'STORAGE_KEYS',
+      'STORAGE_RESET_KEYS',
       'showToast',
       'progress',
       'stats',
@@ -76,7 +81,7 @@ describe('M2 - resetAllProgress cloud sync and stamp key cleanup', () => {
         return await resetAllProgress();
       };
       `
-    )(mockWindow, mockAppStorage, STORAGE_KEYS, mockToast, progressState, statsState, starredSetState, srsStoreState, dailyGoalState);
+    )(mockWindow, mockAppStorage, STORAGE_KEYS, STORAGE_RESET_KEYS, mockToast, progressState, statsState, starredSetState, srsStoreState, dailyGoalState);
   });
 
   it('removes the daily-goal stamp key and keeps the first-merge marker', async () => {

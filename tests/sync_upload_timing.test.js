@@ -12,7 +12,11 @@ import { fileURLToPath } from 'url';
 import { SyncManager, STATES } from '../sync/sync_manager.js';
 import MemorySyncAdapter from '../sync/memory_adapter.js';
 import SyncMergePolicy from '../sync/merge_policy.js';
+import { createRequire } from 'module';
 import { loadFunction } from './helpers/app-source.js';
+
+const require = createRequire(import.meta.url);
+const { STORAGE_RESET_KEYS } = require('../src/data/keys.js');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -309,7 +313,8 @@ describe('Sync Upload Timing & Checkpoint Flush (8s debounce & dirty recovery)',
         syncManager: manager,
         localStorage: mockLocalStorage
       },
-      appStorage: { remove: vi.fn() },
+      appStorage: { remove: vi.fn((k) => mockLocalStorage.removeItem(k)) },
+      STORAGE_RESET_KEYS,
       STORAGE_KEYS: {
         PROGRESS: 'prog',
         STATS: 'stat',

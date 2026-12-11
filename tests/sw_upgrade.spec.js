@@ -333,15 +333,15 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
 
 
 /**
- * Stage 2 core-module upgrade scenario.
+ * Stage 3 storage-port upgrade scenario.
  *
- * The previous build is reconstructed by moving the pure src/core declarations
- * back inline and labelling the cache v(N-1) (the refactor is verbatim, so this
- * is exactly the v37 application code). It proves that a v37 client which never
- * fetched src/core upgrades to v38, loads the modules, and still starts offline
- * from the v38 cache after one reload.
+ * The previous build is reconstructed as v38: the storage modules are moved
+ * back inline and the src/data precache entries are removed, while src/core
+ * stays external at ?v=38 (exactly the v38 layout). It proves that a v38
+ * client upgrades to v39, loads the storage port, keeps its localStorage data,
+ * and still starts offline from the v39 cache after one reload.
  */
-test.describe('Core module upgrade (v37 inline helpers -> v38 src/core modules)', () => {
+test.describe('Storage port upgrade (v38 inline storage -> v39 src/data modules)', () => {
   let server = null;
   let port = 0;
   let fixtureDir = '';
@@ -351,7 +351,7 @@ test.describe('Core module upgrade (v37 inline helpers -> v38 src/core modules)'
     const rootDir = path.resolve(__dirname, '..');
     buildSite();
     const siteDir = path.join(rootDir, 'site');
-    fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-core-upgrade-'));
+    fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-storage-upgrade-'));
     copyRecursiveSync(siteDir, fixtureDir);
 
     const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
@@ -361,41 +361,45 @@ test.describe('Core module upgrade (v37 inline helpers -> v38 src/core modules)'
     const prevCacheName = activeCacheName.replace(/-v(\d+)$/, (_m, n) => '-v' + (Number(n) - 1));
     if (prevCacheName === activeCacheName) throw new Error('CACHE_NAME must end in -v<number>');
 
-    // 1. Rebuild the previous index.html: core declarations inline, no core tags.
-    const coreNames = ['dates.js', 'text.js', 'srs-pure.js'];
+    // 1. Rebuild the previous v38 index.html: inline src/data, keep src/core
+    // external with the previous ?v=38.
+    const dataNames = ['keys.js', 'storage-port.js'];
     let inline = '';
-    for (const name of coreNames) {
-      let code = fs.readFileSync(path.join(fixtureDir, 'src', 'core', name), 'utf8');
-      code = code.replace(/^\/\*![\s\S]*?\*\/\r?\n\r?\n/, '');
-      code = code.replace(/\r?\n\r?\nif \(typeof module[\s\S]*$/, '\n');
-      inline += '\n' + code;
+    for (const name of dataNames) {
+      inline += '\n' + fs.readFileSync(path.join(fixtureDir, 'src', 'data', name), 'utf8');
     }
     const html = fs.readFileSync(path.join(fixtureDir, 'index.html'), 'utf8');
-    const coreTagRe = /\r?\n<script src="src\/core\/[^"]+"><\/script>/g;
-    const coreTags = html.match(coreTagRe) || [];
-    if (coreTags.length !== coreNames.length) {
-      throw new Error('expected ' + coreNames.length + ' core tags, found ' + coreTags.length);
+    const dataTagRe = /\r?\n<script src="src\/data\/[^"]+"><\/script>/g;
+    const dataTags = html.match(dataTagRe) || [];
+    if (dataTags.length !== dataNames.length) {
+      throw new Error('expected ' + dataNames.length + ' data tags, found ' + dataTags.length);
     }
     const anchor = '<script>\n/* ======================= FIREBASE BUNDLE LAZY LOADER';
     if (html.indexOf(anchor) === -1) throw new Error('inline app script anchor not found');
     const prevHtml = html
-      .replace(coreTagRe, '')
+      .replace(dataTagRe, '')
+      .replace(/src\/core\/([a-z0-9-]+)\.js\?v=\d+/g, 'src/core/$1.js?v=' + prevCacheName.replace(/^.*-v/, ''))
       .replace(anchor, '<script>' + inline + '\n/* ======================= FIREBASE BUNDLE LAZY LOADER');
+    if (prevHtml.includes('src="src/data/')) throw new Error('previous index.html must not reference src/data');
+    if (!prevHtml.includes('const STORAGE_KEY_REGISTRY')) throw new Error('previous index.html must inline the registry');
     fs.writeFileSync(path.join(fixtureDir, 'index.html'), prevHtml, 'utf8');
 
-    // 2. Previous sw.js: v(N-1) cache without the core precache entries.
-    const prevSw = fs.readFileSync(path.join(fixtureDir, 'sw.js'), 'utf8')
+    // 2. Previous sw.js: v38 cache, src/core at ?v=38, no src/data precache.
+    let prevSw = fs.readFileSync(path.join(fixtureDir, 'sw.js'), 'utf8')
       .replace(activeCacheName, prevCacheName)
-      .replace(/,\r?\n\s*'\.\/src\/core\/[^']+'/g, '');
-    if (prevSw.includes("'./src/core")) throw new Error('previous sw.js must not precache src/core');
-    if (!prevSw.includes("'" + prevCacheName + "'")) throw new Error('previous sw.js cache name missing');
+      .replace(/,\r?\n\s*'\.\/src\/data\/[^']+'/g, '');
+    prevSw = prevSw.replace(/\?v=\d+/g, '?v=' + prevCacheName.replace(/^.*-v/, ''));
+    if (prevSw.includes("'./src/data")) throw new Error('previous sw.js must not precache src/data');
+    if (!prevSw.includes('src/core/dates.js?v=' + prevCacheName.replace(/^.*-v/, ''))) {
+      throw new Error('previous sw.js must precache src/core at ?v=38');
+    }
     fs.writeFileSync(path.join(fixtureDir, 'sw.js'), prevSw, 'utf8');
 
     // 3. Serve the previous build.
     server = createStaticServer(fixtureDir);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = server.address().port;
-    console.log('[Core-Upgrade] Previous build (' + prevCacheName + ') on http://127.0.0.1:' + port);
+    console.log('[Storage-Upgrade] Previous build (' + prevCacheName + ') on http://127.0.0.1:' + port);
   });
 
   test.afterAll(async () => {
@@ -407,9 +411,11 @@ test.describe('Core module upgrade (v37 inline helpers -> v38 src/core modules)'
     }
   });
 
-  test('upgrades v37 -> v38, loads the core modules, reloads cleanly and starts offline', async ({ browser }) => {
+  test('upgrades v38 -> v39, loads the port, keeps learner data, reloads cleanly and starts offline', async ({ browser }) => {
     const rootDir = path.resolve(__dirname, '..');
     const prevCacheName = activeCacheName.replace(/-v(\d+)$/, (_m, n) => '-v' + (Number(n) - 1));
+    const prevV = prevCacheName.replace(/^.*-v/, '');
+    const activeV = activeCacheName.replace(/^.*-v/, '');
     const context = await browser.newContext({ serviceWorkers: 'allow' });
     const page = await context.newPage();
 
@@ -427,14 +433,26 @@ test.describe('Core module upgrade (v37 inline helpers -> v38 src/core modules)'
         return !!reg && !!navigator.serviceWorker.controller;
       }, { timeout: 20000 });
 
-      // The previous build is controlled by v(N-1) and never requested a core module.
+      // Previous build: v38 cache has src/core, has no src/data, and the
+      // inlined registry still powers the app.
       const prevKeys = await page.evaluate(async (cacheName) => {
         const cache = await caches.open(cacheName);
         return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
       }, prevCacheName);
       expect(prevKeys.length).toBeGreaterThan(0);
-      expect(prevKeys.some((u) => u.startsWith('/src/core/'))).toBe(false);
-      expect(await page.evaluate(() => typeof window.todayStr)).toBe('function');
+      expect(prevKeys).toContain('/src/core/dates.js?v=' + prevV);
+      expect(prevKeys.some((u) => u.startsWith('/src/data/'))).toBe(false);
+      expect(await page.evaluate(() => typeof window.appStorage)).toBe('object');
+
+      // A realistic learner profile exists before the upgrade.
+      await page.evaluate(() => {
+        localStorage.setItem('german-arabic-progress-v1', JSON.stringify({
+          obst: { mcq: { unlocked: 3, counts: { 'obst.apfel': 2, 'obst.banane': 1 } } }
+        }));
+        localStorage.setItem('deutsch_starred_v1', JSON.stringify(['obst.apfel']));
+        localStorage.setItem('deutsch_daily_goal_v1', '25');
+        localStorage.setItem('deutsch_schema_version', '2');
+      });
 
       // Swap in the current build and trigger the real update check.
       buildSite();
@@ -450,37 +468,50 @@ test.describe('Core module upgrade (v37 inline helpers -> v38 src/core modules)'
         { timeout: 20000 }
       );
 
-      // One reload under the v38 controller: modules come from the new cache.
+      // One reload under the v39 controller: modules come from the new cache.
       await page.reload({ waitUntil: 'networkidle' });
       const types = await page.evaluate(() => ({
-        todayStr: typeof todayStr,
-        addDaysToStr: typeof addDaysToStr,
-        daysBetween: typeof daysBetween,
-        escapeHtml: typeof escapeHtml,
-        escapeAttr: typeof escapeAttr,
-        normalizeDe: typeof normalizeDe,
-        arCount: typeof arCount,
-        isMasteredRecord: typeof isMasteredRecord,
-        shuffle: typeof shuffle,
-        emptyStateHtml: typeof emptyStateHtml
+        registry: window.STORAGE_KEY_REGISTRY ? window.STORAGE_KEY_REGISTRY.length : -1,
+        appStorageGet: typeof window.appStorage.get,
+        appStorageSet: typeof window.appStorage.set,
+        appStorageRemove: typeof window.appStorage.remove,
+        backupDate: typeof window.getLastBackupDate,
+        backupReminder: typeof window.shouldShowBackupReminder
       }));
-      for (const [name, type] of Object.entries(types)) {
-        expect(type, name + ' must be defined after the upgrade').toBe('function');
-      }
+      expect(types).toEqual({
+        registry: 22,
+        appStorageGet: 'function',
+        appStorageSet: 'function',
+        appStorageRemove: 'function',
+        backupDate: 'function',
+        backupReminder: 'function'
+      });
 
       const activeKeys = await page.evaluate(async (cacheName) => {
         const cache = await caches.open(cacheName);
         return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
       }, activeCacheName);
-      for (const file of ['dates', 'text', 'srs-pure']) {
+      for (const file of ['keys', 'storage-port']) {
         expect(
           activeKeys,
-          'v38 cache must precache src/core/' + file + '.js with the current ?v='
-        ).toContain('/src/core/' + file + '.js?v=' + activeCacheName.replace(/^.*-v/, ''));
+          'v39 cache must precache src/data/' + file + '.js'
+        ).toContain('/src/data/' + file + '.js?v=' + activeV);
       }
+
+      // Learner data survived the upgrade and still loads.
+      const data = await page.evaluate(() => ({
+        progress: JSON.parse(localStorage.getItem('german-arabic-progress-v1')),
+        starred: JSON.parse(localStorage.getItem('deutsch_starred_v1')),
+        goal: localStorage.getItem('deutsch_daily_goal_v1'),
+        schema: localStorage.getItem('deutsch_schema_version')
+      }));
+      expect(data.progress.obst.mcq.counts['obst.apfel']).toBe(2);
+      expect(data.starred).toEqual(['obst.apfel']);
+      expect(data.goal).toBe('25');
+      expect(data.schema).toBe('2');
       expect(consoleErrors, 'no console errors during upgrade/reload').toEqual([]);
 
-      // Offline start from the v38 cache: shell, data and all core modules.
+      // Offline start from the v39 cache: shell, data and both storage modules.
       await context.setOffline(true);
       await page.reload({ waitUntil: 'networkidle' });
       await expect(page.locator('#app')).toBeVisible();
@@ -489,12 +520,122 @@ test.describe('Core module upgrade (v37 inline helpers -> v38 src/core modules)'
       expect(await page.locator('.cat-card[data-cat]').count()).toBe(40);
       expect(
         await page.evaluate(() =>
-          typeof todayStr === 'function' && typeof escapeHtml === 'function' &&
-          typeof arCount === 'function' && typeof shuffle === 'function'
+          typeof window.appStorage.get === 'function' &&
+          Array.isArray(window.STORAGE_KEY_REGISTRY) &&
+          window.STORAGE_KEY_REGISTRY.length === 22
         )
       ).toBe(true);
     } finally {
       await context.setOffline(false).catch(() => {});
+      await context.close();
+    }
+  });
+});
+
+
+/**
+ * Stage 3 follow-up: read-through fallback after a QuotaExceededError.
+ *
+ * Boots with an onboarded profile, then makes every Storage.prototype.setItem
+ * throw. Previously persisted keys must stay visible through the port, the
+ * onboarding screen must not reappear, and the goal/starred/SRS data must stay
+ * usable for the rest of the session.
+ */
+test.describe('Storage read-through fallback after a quota error', () => {
+  let server = null;
+  let port = 0;
+
+  test.beforeAll(async () => {
+    const rootDir = path.resolve(__dirname, '..');
+    buildSite();
+    server = createStaticServer(path.join(rootDir, 'site'));
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  });
+
+  test.afterAll(async () => {
+    if (server) await new Promise((resolve) => server.close(resolve));
+  });
+
+  test('keeps onboarded goal/starred/SRS data readable after setItem starts throwing', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+    await context.addInitScript(() => {
+      const progress = { obst: { mcq: { unlocked: 3, counts: { 'obst.apfel': 2 } } } };
+      const stats = { lastDate: '2026-01-14', current: 2, longest: 2, totalAnswered: 5, totalCorrect: 4, todayCount: 1 };
+      localStorage.setItem('kanz_ui_onboarded', '1');
+      localStorage.setItem('kanz_ui_save_prompt', '1');
+      localStorage.setItem('deutsch_daily_goal_v1', '30');
+      localStorage.setItem('deutsch_daily_goal_updated_at_v1', '2026-01-10T08:00:00.000Z');
+      localStorage.setItem('deutsch_starred_v1', JSON.stringify(['obst.apfel', 'obst.banane']));
+      localStorage.setItem('deutsch_srs_v1', JSON.stringify({
+        'obst.apfel': { box: 2, lastDate: '2026-01-10', nextDate: '2026-01-13' },
+        'tiere.hund': { box: 4, lastDate: '2026-01-10', nextDate: '9999-12-31' }
+      }));
+      localStorage.setItem('german-arabic-progress-v1', JSON.stringify(progress));
+      localStorage.setItem('deutsch_lern_v1', JSON.stringify(progress));
+      localStorage.setItem('german-arabic-stats-v1', JSON.stringify(stats));
+      localStorage.setItem('deutsch_stats_v1', JSON.stringify(stats));
+      localStorage.setItem('deutsch_data_format_v1', '2');
+    });
+
+    const page = await context.newPage();
+    const consoleErrors = [];
+    page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+    page.on('pageerror', (err) => consoleErrors.push('pageerror: ' + err.message));
+
+    try {
+      await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => typeof window.go === 'function', null, { timeout: 20000 });
+
+      await expect(page.locator('.onboarding')).toHaveCount(0);
+      await expect(page.locator('.brand-band')).toBeVisible();
+      expect(await page.evaluate(() => getDailyGoal())).toBe(30);
+
+      // Healthy boot is over: every write now fails with QuotaExceededError.
+      await page.evaluate(() => {
+        Storage.prototype.setItem = function () {
+          throw new DOMException('quota exceeded', 'QuotaExceededError');
+        };
+      });
+      await page.evaluate(() => {
+        window.saveSrsSoon();
+        window.saveStarredSoon();
+        window.saveProgressSoon();
+      });
+      await page.waitForTimeout(600);
+
+      const state = await page.evaluate(() => ({
+        fallback: window.appStorage.isFallback,
+        onboarded: window.appStorage.get('kanz_ui_onboarded'),
+        goal: window.appStorage.get('deutsch_daily_goal_v1'),
+        starred: JSON.parse(window.appStorage.get('deutsch_starred_v1') || '[]'),
+        srs: JSON.parse(window.appStorage.get('deutsch_srs_v1') || '{}'),
+        goalApi: getDailyGoal(),
+        starredApi: Array.from(window.starredSet || []),
+        srsApi: window.srsStore || {}
+      }));
+
+      expect(state.fallback).toBe(true);
+      expect(state.onboarded).toBe('1'); // read-through, not lost behind memory
+      expect(state.goal).toBe('30');
+      expect(state.goalApi).toBe(30);
+      expect(state.starred).toEqual(['obst.apfel', 'obst.banane']);
+      expect(state.starredApi).toEqual(expect.arrayContaining(['obst.apfel', 'obst.banane']));
+      expect(state.srs['obst.apfel'].box).toBe(2);
+      expect(state.srsApi['obst.apfel'].nextDate).toBe('2026-01-13');
+
+      // The onboarding screen must not reappear, and the UI must keep working.
+      await expect(page.locator('.onboarding')).toHaveCount(0);
+      await expect(page.locator('.brand-band')).toBeVisible();
+      await page.evaluate(() => window.go({ screen: 'account', accountSub: 'goal' }));
+      await page.waitForSelector('.goal-sel-btn[data-goal="30"]', { timeout: 15000 });
+      await expect(page.locator('.goal-sel-btn[data-goal="30"]')).toHaveAttribute('aria-pressed', 'true');
+      await page.evaluate(() => window.go({ screen: 'sections' }));
+      await page.waitForSelector('.cat-card[data-cat]', { timeout: 15000 });
+      expect(await page.locator('.cat-card[data-cat]').count()).toBe(40);
+
+      expect(consoleErrors, '0 console errors').toEqual([]);
+    } finally {
       await context.close();
     }
   });
