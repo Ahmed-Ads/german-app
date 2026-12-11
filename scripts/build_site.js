@@ -159,6 +159,8 @@ function buildSite(customSiteDir = null, options = {}) {
     { src: 'src/core/dates.js', dest: 'src/core/dates.js' },
     { src: 'src/core/text.js', dest: 'src/core/text.js' },
     { src: 'src/core/srs-pure.js', dest: 'src/core/srs-pure.js' },
+    { src: 'src/data/keys.js', dest: 'src/data/keys.js' },
+    { src: 'src/data/storage-port.js', dest: 'src/data/storage-port.js' },
     { src: 'vendor/firebase-sync.bundle.js', dest: 'vendor/firebase-sync.bundle.js' }
   ];
   for (const item of syncFiles) {

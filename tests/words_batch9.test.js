@@ -33,7 +33,10 @@ function createTestContext() {
   const scripts = [...htmlContent.matchAll(/<script(?![^>]*src=)(?:[^>]*)>([\s\S]*?)<\/script>/gi)];
   if (scripts.length < 2) throw new Error('Could not find main script in index.html');
   const categoriesSource = fs.readFileSync(path.join(rootDir, 'data', 'categories.js'), 'utf8');
-  const mainScript = (categoriesSource + '\n' + scripts[1][1]).replace(/\ninit\(\);/g, '\n// init();');
+  const dataSource = ['keys.js', 'storage-port.js']
+    .map((file) => fs.readFileSync(path.join(rootDir, 'src', 'data', file), 'utf8'))
+    .join('\n');
+  const mainScript = (categoriesSource + '\n' + dataSource + '\n' + scripts[1][1]).replace(/\ninit\(\);/g, '\n// init();');
 
   const sandbox = {
     console,

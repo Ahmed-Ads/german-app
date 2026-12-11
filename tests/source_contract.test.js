@@ -95,13 +95,10 @@ describe('source contract: vocabulary is immutable', () => {
 });
 
 describe('source contract: localStorage key names', () => {
+  const keys = require('../src/data/keys.js');
+
   it('STORAGE_KEYS keeps every existing key and value', () => {
-    const block = loadBlock('const STORAGE_KEYS = {', '};');
-    const declared = {};
-    for (const match of block.matchAll(/([A-Z_]+)\s*:\s*'([^']+)'/g)) {
-      declared[match[1]] = match[2];
-    }
-    expect(declared, `STORAGE_KEYS changed!\nActual: ${JSON.stringify(declared, null, 2)}`).toEqual({
+    expect(keys.STORAGE_KEYS, 'STORAGE_KEYS changed!').toEqual({
       PROGRESS: 'german-arabic-progress-v1',
       STATS: 'german-arabic-stats-v1',
       STARRED: 'deutsch_starred_v1',
@@ -111,17 +108,33 @@ describe('source contract: localStorage key names', () => {
     });
   });
 
-  it('raw legacy key literals used by migrations are still present', () => {
-    const html = fs.readFileSync(getAppSourcePaths().index, 'utf8');
+  it('every real key literal used by migrations is still registered', () => {
     for (const key of [
       'german-arabic-progress-v1',
       'german-arabic-stats-v1',
       'deutsch_starred_v1',
       'deutsch_srs_v1',
       'deutsch_daily_goal_v1',
-      'deutsch_schema_version'
+      'deutsch_schema_version',
+      'deutsch_daily_goal_updated_at_v1',
+      'deutsch_last_backup_v1',
+      'deutsch_backup_reminder_dismissed_v1',
+      'kanz_ui_onboarded',
+      'kanz_ui_save_prompt',
+      'deutsch_voice_v1',
+      'deutsch_no_male_warned_v1',
+      'deutsch_offline_voice_warned_v1',
+      'deutsch_data_format_v1',
+      'deutsch_lern_v1',
+      'deutsch_stats_v1',
+      'deutsch_sync_enabled',
+      'deutsch_sync_first_merge_done_v1',
+      'deutsch_sync_dirty_v1',
+      'deutsch_sync_redirect_pending',
+      '__test_storage__'
     ]) {
-      assertContains(html, key, `Legacy storage key ${key} disappeared from index.html`);
+      expect(keys.STORAGE_KEY_BY_NAME[key], `Storage key ${key} disappeared from the registry`).toBeDefined();
+      expect(keys.STORAGE_KEY_BY_NAME[key].name).toBe(key);
     }
   });
 });

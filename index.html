@@ -92,9 +92,11 @@
 <script src="sync/firebase_adapter.js"></script>
 <script src="sync/sync_manager.js"></script>
 <script src="data/categories.js"></script>
-<script src="src/core/dates.js?v=38"></script>
-<script src="src/core/text.js?v=38"></script>
-<script src="src/core/srs-pure.js?v=38"></script>
+<script src="src/core/dates.js?v=39"></script>
+<script src="src/core/text.js?v=39"></script>
+<script src="src/core/srs-pure.js?v=39"></script>
+<script src="src/data/keys.js?v=39"></script>
+<script src="src/data/storage-port.js?v=39"></script>
 <script>
 /* ======================= FIREBASE BUNDLE LAZY LOADER ======================= */
 let _firebaseBundlePromise = null;
@@ -6487,147 +6489,10 @@ if (typeof window !== 'undefined') {
 }
 
 
-/* ======================= UNIFIED ROBUST STORAGE LAYER ======================= */
-const STORAGE_KEYS = {
-  PROGRESS: 'german-arabic-progress-v1',
-  STATS: 'german-arabic-stats-v1',
-  STARRED: 'deutsch_starred_v1',
-  SRS: 'deutsch_srs_v1',
-  DAILY_GOAL: 'deutsch_daily_goal_v1',
-  SCHEMA: 'deutsch_schema_version'
-};
-
-let isStorageFallback = false;
-const memoryStore = new Map();
-
-/* --- Persistent Storage & Backup Reminder State --- */
-let isStoragePersisted = false;
-let storagePersistAttempted = false;
-
-function requestPersistentStorageOnce() {
-  if (storagePersistAttempted) return;
-  const hasProgress = (typeof stats !== 'undefined' && stats && stats.totalAnswered > 0) ||
-                      (typeof progress !== 'undefined' && progress && Object.keys(progress).length > 0);
-  if (!hasProgress) return;
-  storagePersistAttempted = true;
-
-  try {
-    if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
-      navigator.storage.persist().then(granted => {
-        isStoragePersisted = !!granted;
-      }).catch(() => {});
-    }
-  } catch (_) {}
-}
-
-const BACKUP_DATE_KEY = 'deutsch_last_backup_v1';
-const BACKUP_REMINDER_DISMISSED_KEY = 'deutsch_backup_reminder_dismissed_v1';
-
-function getLastBackupDate() {
-  try {
-    if (typeof localStorage !== 'undefined' && localStorage) {
-      return localStorage.getItem(BACKUP_DATE_KEY);
-    }
-  } catch (_) {}
-  return null;
-}
-
-function shouldShowBackupReminder() {
-  if (typeof stats === 'undefined' || !stats || !stats.totalAnswered || stats.totalAnswered <= 0) {
-    return false;
-  }
-  let dismissedAt = 0;
-  try {
-    if (typeof localStorage !== 'undefined' && localStorage) {
-      const d = localStorage.getItem(BACKUP_REMINDER_DISMISSED_KEY);
-      if (d) dismissedAt = parseInt(d, 10) || 0;
-    }
-  } catch (_) {}
-
-  const now = Date.now();
-  if (dismissedAt && (now - dismissedAt) < 7 * 24 * 60 * 60 * 1000) {
-    return false;
-  }
-
-  const lastBackupStr = getLastBackupDate();
-  if (!lastBackupStr) {
-    return true; // Never exported
-  }
-
-  const lastBackupTime = new Date(lastBackupStr).getTime();
-  if (isNaN(lastBackupTime)) {
-    return true;
-  }
-
-  const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
-  return (now - lastBackupTime) > fourteenDaysMs;
-}
-
-if (typeof window !== 'undefined') {
-  window.requestPersistentStorageOnce = requestPersistentStorageOnce;
-  window.getLastBackupDate = getLastBackupDate;
-  window.shouldShowBackupReminder = shouldShowBackupReminder;
-}
-
-function getStorageBackend() {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem('__test_storage__', '1');
-      window.localStorage.removeItem('__test_storage__');
-      return window.localStorage;
-    }
-  } catch (e) {
-    isStorageFallback = true;
-  }
-  return null;
-}
-
-const backend = getStorageBackend();
-
-const appStorage = {
-  isFallback: isStorageFallback || !backend,
-  get(key) {
-    if (this.isFallback) return memoryStore.has(key) ? memoryStore.get(key) : null;
-    try {
-      return backend.getItem(key);
-    } catch (e) {
-      this.isFallback = true;
-      return memoryStore.has(key) ? memoryStore.get(key) : null;
-    }
-  },
-  set(key, val) {
-    const s = String(val);
-    if (this.isFallback) {
-      memoryStore.set(key, s);
-      return;
-    }
-    try {
-      backend.setItem(key, s);
-    } catch (e) {
-      this.isFallback = true;
-      memoryStore.set(key, s);
-      showStorageWarningOnce();
-    }
-  },
-  remove(key) {
-    if (this.isFallback) {
-      memoryStore.delete(key);
-      return;
-    }
-    try {
-      backend.removeItem(key);
-    } catch (e) {
-      memoryStore.delete(key);
-    }
-  },
-  clear() {
-    memoryStore.clear();
-    if (!this.isFallback && backend) {
-      try { backend.clear(); } catch(e) {}
-    }
-  }
-};
-
+/* ======================= STORAGE UI HOOKS =======================
+   The storage port and key registry live in src/data/*.js (classic scripts).
+   Side effects stay here: the flow warning toast and the one-time
+   persistent-storage request. Hooks are the only connection to the port. */
 let storageWarningShown = false;
 function showStorageWarningOnce() {
   if (storageWarningShown) return;
@@ -6636,36 +6501,22 @@ function showStorageWarningOnce() {
     showToast('⚠️ وضع التصفح الخاص أو التخزين معطل. سيبقى تقدمك محفوظاً خلال هذه الجلسة فقط.');
   }
 }
-if (appStorage.isFallback) {
-  window.addEventListener('DOMContentLoaded', () => {
-    setTimeout(showStorageWarningOnce, 1500);
-  });
-}
 
-// Automatic legacy migration
-try {
-  if (!appStorage.get(STORAGE_KEYS.PROGRESS) && appStorage.get('deutsch_lern_v1')) {
-    appStorage.set(STORAGE_KEYS.PROGRESS, appStorage.get('deutsch_lern_v1'));
+appStorage.setHooks({
+  onFallback: showStorageWarningOnce,
+  onPersistRequest: function () {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
+        navigator.storage.persist().then(granted => {
+          isStoragePersisted = !!granted;
+        }).catch(() => {});
+      }
+    } catch (_) {}
   }
-  if (!appStorage.get(STORAGE_KEYS.STATS) && appStorage.get('deutsch_stats_v1')) {
-    appStorage.set(STORAGE_KEYS.STATS, appStorage.get('deutsch_stats_v1'));
-  }
-} catch(e) {}
-
-// Bridge for window.storage
-window.storage = {
-  get: async (key) => {
-    const v = appStorage.get(key);
-    return v !== null ? { value: v } : null;
-  },
-  set: async (key, val) => {
-    appStorage.set(key, val);
-  }
-};
+});
 
 /* ======================= STATE (persisted via window.storage) ======================= */
 // progress[catId][mode] = { unlocked:Number, counts:{ wordIndex:Number } }
-const PROGRESS_KEY = 'german-arabic-progress-v1';
 let progress = {};
 let progressReady = false;
 let saveTimer = null;
@@ -6731,7 +6582,6 @@ async function loadProgress(){
 }
 
 // stats = { lastDate:'YYYY-MM-DD', current:N, longest:N, totalAnswered:N, totalCorrect:N, todayCount:N }
-const STATS_KEY = 'german-arabic-stats-v1';
 let stats = { lastDate:null, current:0, longest:0, totalAnswered:0, totalCorrect:0, todayCount:0 };
 let statsSaveTimer = null;
 
@@ -6941,43 +6791,11 @@ async function resetAllProgress(){
   dailyGoal = 20;
 
   if(typeof appStorage !== 'undefined' && appStorage){
-    if(typeof STORAGE_KEYS !== 'undefined'){
-      appStorage.remove(STORAGE_KEYS.PROGRESS);
-      appStorage.remove(STORAGE_KEYS.STATS);
-      appStorage.remove(STORAGE_KEYS.STARRED);
-      appStorage.remove(STORAGE_KEYS.SRS);
-      appStorage.remove(STORAGE_KEYS.DAILY_GOAL);
+    // Removal list is derived from the frozen key registry (removedOnReset).
+    // NOTE: deutsch_voice_v1 is device-specific and is never exported in backups.
+    for(const resetKey of STORAGE_RESET_KEYS){
+      appStorage.remove(resetKey);
     }
-    appStorage.remove('deutsch_daily_goal_updated_at_v1');
-    appStorage.remove('deutsch_data_format_v1');
-    // Also purge legacy migration keys to avoid re-hydration
-    appStorage.remove('deutsch_lern_v1');
-    appStorage.remove('deutsch_stats_v1');
-
-    // NOTE: deutsch_voice_v1 is cleared on full reset so voice selection returns
-    // to the system's best male voice default. Voice choices are device-specific,
-    // which is why deutsch_voice_v1 is included in Reset but NEVER exported in backups.
-    appStorage.remove('deutsch_voice_v1');
-    appStorage.remove('deutsch_no_male_warned_v1');
-    appStorage.remove('deutsch_offline_voice_warned_v1');
-  }
-
-  if(typeof window !== 'undefined' && window.localStorage){
-    try {
-      window.localStorage.removeItem('german-arabic-progress-v1');
-      window.localStorage.removeItem('german-arabic-stats-v1');
-      window.localStorage.removeItem('deutsch_starred_v1');
-      window.localStorage.removeItem('deutsch_srs_v1');
-      window.localStorage.removeItem('deutsch_daily_goal_v1');
-      window.localStorage.removeItem('deutsch_daily_goal_updated_at_v1');
-      window.localStorage.removeItem('deutsch_data_format_v1');
-      window.localStorage.removeItem('deutsch_lern_v1');
-      window.localStorage.removeItem('deutsch_stats_v1');
-      window.localStorage.removeItem('deutsch_voice_v1');
-      window.localStorage.removeItem('deutsch_no_male_warned_v1');
-      window.localStorage.removeItem('deutsch_offline_voice_warned_v1');
-      window.localStorage.removeItem('deutsch_sync_dirty_v1');
-    } catch(e) {}
   }
   if(typeof window !== 'undefined' && window.voiceManager && typeof window.voiceManager.resetSavedVoice === 'function'){
     window.voiceManager.resetSavedVoice();
@@ -7359,23 +7177,20 @@ function createVoiceManager(synth = (typeof window !== 'undefined' ? window.spee
 
   function getSavedChoice(){
     try {
-      if(storage && typeof storage.get === 'function') return storage.get('deutsch_voice_v1');
-      if(typeof window !== 'undefined' && window.localStorage) return window.localStorage.getItem('deutsch_voice_v1');
+      if(storage && typeof storage.get === 'function') return storage.get(VOICE_KEY);
     } catch(e){}
     return null;
   }
 
   function setSavedChoice(val){
     try {
-      if(storage && typeof storage.set === 'function') storage.set('deutsch_voice_v1', val);
-      else if(typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem('deutsch_voice_v1', val);
+      if(storage && typeof storage.set === 'function') storage.set(VOICE_KEY, val);
     } catch(e){}
   }
 
   function removeSavedChoice(){
     try {
-      if(storage && typeof storage.remove === 'function') storage.remove('deutsch_voice_v1');
-      if(typeof window !== 'undefined' && window.localStorage) window.localStorage.removeItem('deutsch_voice_v1');
+      if(storage && typeof storage.remove === 'function') storage.remove(VOICE_KEY);
     } catch(e){}
   }
 
@@ -7452,31 +7267,27 @@ function createVoiceManager(synth = (typeof window !== 'undefined' ? window.spee
     hasWarnedNoMale: () => {
       try {
         if(warnedNoMale) return true;
-        if(storage && typeof storage.get === 'function') return storage.get('deutsch_no_male_warned_v1') === '1';
-        if(typeof window !== 'undefined' && window.localStorage) return window.localStorage.getItem('deutsch_no_male_warned_v1') === '1';
+        if(storage && typeof storage.get === 'function') return storage.get(NO_MALE_WARNED_KEY) === '1';
       } catch(e){}
       return warnedNoMale;
     },
     markWarnedNoMale: () => {
       warnedNoMale = true;
       try {
-        if(storage && typeof storage.set === 'function') storage.set('deutsch_no_male_warned_v1', '1');
-        else if(typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem('deutsch_no_male_warned_v1', '1');
+        if(storage && typeof storage.set === 'function') storage.set(NO_MALE_WARNED_KEY, '1');
       } catch(e){}
     },
     hasWarnedOffline: () => {
       try {
         if(warnedOffline) return true;
-        if(storage && typeof storage.get === 'function') return storage.get('deutsch_offline_voice_warned_v1') === '1';
-        if(typeof window !== 'undefined' && window.localStorage) return window.localStorage.getItem('deutsch_offline_voice_warned_v1') === '1';
+        if(storage && typeof storage.get === 'function') return storage.get(OFFLINE_VOICE_WARNED_KEY) === '1';
       } catch(e){}
       return warnedOffline;
     },
     markWarnedOffline: () => {
       warnedOffline = true;
       try {
-        if(storage && typeof storage.set === 'function') storage.set('deutsch_offline_voice_warned_v1', '1');
-        else if(typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem('deutsch_offline_voice_warned_v1', '1');
+        if(storage && typeof storage.set === 'function') storage.set(OFFLINE_VOICE_WARNED_KEY, '1');
       } catch(e){}
     }
   };
@@ -7705,7 +7516,7 @@ let starredSet = new Set();
 async function loadStarred(){
   starredSet = new Set();
   try {
-    const raw = (window.localStorage && window.localStorage.getItem('deutsch_starred_v1')) || '[]';
+    const raw = appStorage.get(STARRED_KEY) || '[]';
     const parsed = JSON.parse(raw);
     if(Array.isArray(parsed)){
       const knownCatIds = new Set(CATEGORIES.map(c => c.id));
@@ -7741,9 +7552,7 @@ async function loadStarred(){
 }
 function saveStarredSoon(){
   try {
-    if(window.localStorage){
-      window.localStorage.setItem('deutsch_starred_v1', JSON.stringify(Array.from(starredSet)));
-    }
+    appStorage.set(STARRED_KEY, JSON.stringify(Array.from(starredSet)));
   } catch(e){}
 }
 function isStarred(catId, target){
@@ -7796,7 +7605,7 @@ let srsStore = {};
 async function loadSrs(){
   srsStore = {};
   try {
-    const raw = (window.localStorage && window.localStorage.getItem('deutsch_srs_v1')) || '{}';
+    const raw = appStorage.get(SRS_KEY) || '{}';
     const parsed = JSON.parse(raw);
     if(typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)){
       const knownCatIds = new Set(CATEGORIES.map(c => c.id));
@@ -7837,9 +7646,7 @@ async function loadSrs(){
 }
 function saveSrsSoon(){
   try {
-    if(window.localStorage){
-      window.localStorage.setItem('deutsch_srs_v1', JSON.stringify(srsStore));
-    }
+    appStorage.set(SRS_KEY, JSON.stringify(srsStore));
   } catch(e){}
 }
 function isMastered(wid){
@@ -7934,13 +7741,12 @@ function srsDuePool(){
 /* ---------- Daily Goal ---------- */
 function getDailyGoalUpdatedAt(){
   try {
-    return (window.localStorage && window.localStorage.getItem('deutsch_daily_goal_updated_at_v1')) || '';
+    return appStorage.get(DAILY_GOAL_UPDATED_AT_KEY) || '';
   } catch(e){ return ''; }
 }
 function setDailyGoalUpdatedAt(ts){
   try {
-    if(window.localStorage) window.localStorage.setItem('deutsch_daily_goal_updated_at_v1', ts || '');
-    if(appStorage) appStorage.set('deutsch_daily_goal_updated_at_v1', ts || '');
+    if(appStorage) appStorage.set(DAILY_GOAL_UPDATED_AT_KEY, ts || '');
   } catch(e){}
 }
 function getDailyGoalRecord(){
@@ -7951,7 +7757,7 @@ function getDailyGoalRecord(){
 }
 function getDailyGoal(){
   try {
-    const v = window.localStorage && window.localStorage.getItem('deutsch_daily_goal_v1');
+    const v = appStorage.get(DAILY_GOAL_KEY);
     if(v !== null){
       const parsed = parseInt(v, 10);
       if(Number.isInteger(parsed) && parsed >= 5 && parsed <= 200){
@@ -7964,8 +7770,7 @@ function getDailyGoal(){
 function setDailyGoal(g, preserveTimestamp = false, customTimestamp = null){
   try {
     const clamped = Math.max(5, Math.min(200, Math.round(Number(g) || 20)));
-    if(window.localStorage) window.localStorage.setItem('deutsch_daily_goal_v1', String(clamped));
-    if(appStorage) appStorage.set(STORAGE_KEYS.DAILY_GOAL, String(clamped));
+    if(appStorage) appStorage.set(DAILY_GOAL_KEY, String(clamped));
     if(customTimestamp !== null){
       setDailyGoalUpdatedAt(customTimestamp);
     } else if(!preserveTimestamp){
@@ -8201,9 +8006,7 @@ function exportBackup(isAutoBeforeRestore = false){
     URL.revokeObjectURL(url);
     if(!isAutoBeforeRestore){
       try {
-        if(typeof localStorage !== 'undefined' && localStorage){
-          localStorage.setItem(BACKUP_DATE_KEY, new Date().toISOString());
-        }
+        if(appStorage) appStorage.set(BACKUP_DATE_KEY, new Date().toISOString());
       } catch(_) {}
       showToast('تم تصدير النسخة الاحتياطية بنجاح 📥');
     }
@@ -8297,12 +8100,12 @@ function importBackup(jsonStr){
     }
     progress = cleanProg;
     appStorage.set(STORAGE_KEYS.PROGRESS, JSON.stringify(progress));
-    if(window.localStorage) window.localStorage.setItem('deutsch_lern_v1', JSON.stringify(progress));
+    appStorage.set(LEGACY_PROGRESS_KEY, JSON.stringify(progress));
   }
   if(data.stats !== undefined){
     stats = data.stats;
     appStorage.set(STORAGE_KEYS.STATS, JSON.stringify(stats));
-    if(window.localStorage) window.localStorage.setItem('deutsch_stats_v1', JSON.stringify(stats));
+    appStorage.set(LEGACY_STATS_KEY, JSON.stringify(stats));
   }
   if(data.starred !== undefined){
     starredSet = new Set((data.starred || []).filter(item => allActiveWordIds.has(item)));
@@ -8317,10 +8120,7 @@ function importBackup(jsonStr){
     saveSrsSoon();
   }
   if(typeof appStorage !== 'undefined' && appStorage){
-    appStorage.set('deutsch_data_format_v1', '2');
-  }
-  if(typeof window !== 'undefined' && window.localStorage){
-    try { window.localStorage.setItem('deutsch_data_format_v1', '2'); } catch(e){}
+    appStorage.set(DATA_FORMAT_KEY, '2');
   }
   if(data.dailyGoal !== undefined){
     if(typeof data.dailyGoal === 'object' && data.dailyGoal !== null){
@@ -8533,19 +8333,17 @@ function speakText(cat){ return cat.speak || cat.de; }
 
 /* ======================= PHASE B3: HOME + START FLOW HELPERS =======================
    Pure functions live here so they can be unit-tested without a DOM. */
-const UI_ONBOARDED_KEY = 'kanz_ui_onboarded';
-const UI_SAVE_PROMPT_KEY = 'kanz_ui_save_prompt';
 let onboardingStep = null; // null | 'welcome' | 'goal'
 
 function uiFlagGet(key){
-  try { return (typeof window !== 'undefined' && window.localStorage) ? window.localStorage.getItem(key) : null; }
+  try { return appStorage.get(key); }
   catch(e){ return null; }
 }
 function uiFlagSet(key, value){
   try {
-    if(typeof window !== 'undefined' && window.localStorage){
-      if(value) window.localStorage.setItem(key, '1');
-      else window.localStorage.removeItem(key);
+    if(typeof appStorage !== 'undefined' && appStorage){
+      if(value) appStorage.set(key, '1');
+      else appStorage.remove(key);
     }
   } catch(e){ /* storage may be blocked; the UI still works for this session */ }
 }
@@ -8612,7 +8410,7 @@ function hasExistingUserData(snapshot){
 function detectExistingUserData(){
   const hasGoal = (()=>{
     try {
-      return (typeof window !== 'undefined' && window.localStorage) ? window.localStorage.getItem('deutsch_daily_goal_v1') !== null : false;
+      return appStorage.get(DAILY_GOAL_KEY) !== null;
     } catch(e){ return false; }
   })();
   return hasExistingUserData({
@@ -10494,9 +10292,7 @@ function attachAccountControls(){
   if(disReminderBtn){
     disReminderBtn.addEventListener('click', ()=>{
       try {
-        if(typeof localStorage !== 'undefined' && localStorage){
-          localStorage.setItem(BACKUP_REMINDER_DISMISSED_KEY, Date.now().toString());
-        }
+        if(appStorage) appStorage.set(BACKUP_REMINDER_DISMISSED_KEY, Date.now().toString());
       } catch(_) {}
       const banner = document.getElementById('backupReminderBanner');
       if(banner) banner.remove();
@@ -12565,8 +12361,7 @@ async function init(){
   }
 
   if(typeof SyncMergePolicy !== 'undefined' && typeof SyncMergePolicy.migrateLegacyUserData === 'function'){
-    const formatMarker = (typeof appStorage !== 'undefined' && appStorage && appStorage.get('deutsch_data_format_v1')) ||
-                         (typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem('deutsch_data_format_v1'));
+    const formatMarker = appStorage.get(DATA_FORMAT_KEY);
     if(formatMarker !== '2' || hasLegacyStoredKeys()){
       if(!SyncMergePolicy.LEGACY_INDEX_IDS || Object.keys(SyncMergePolicy.LEGACY_INDEX_IDS).length === 0){
         if(typeof showToast === 'function'){
@@ -12584,10 +12379,7 @@ async function init(){
         srsStore = migrated.srs || srsStore;
         starredSet = new Set(migrated.starred || []);
         if(typeof appStorage !== 'undefined' && appStorage){
-          appStorage.set('deutsch_data_format_v1', '2');
-        }
-        if(typeof window !== 'undefined' && window.localStorage){
-          try { window.localStorage.setItem('deutsch_data_format_v1', '2'); } catch(e){}
+          appStorage.set(DATA_FORMAT_KEY, '2');
         }
         saveProgressSoon();
         saveSrsSoon();
@@ -12613,13 +12405,13 @@ async function init(){
           Object.assign(progress, merged.progress);
           window.progress = progress;
           appStorage.set(STORAGE_KEYS.PROGRESS, JSON.stringify(progress));
-          if(window.localStorage) try { window.localStorage.setItem('deutsch_lern_v1', JSON.stringify(progress)); } catch(e){}
+          appStorage.set(LEGACY_PROGRESS_KEY, JSON.stringify(progress));
         }
         if(merged.stats && typeof stats === 'object'){
           Object.assign(stats, merged.stats);
           window.stats = stats;
           appStorage.set(STORAGE_KEYS.STATS, JSON.stringify(stats));
-          if(window.localStorage) try { window.localStorage.setItem('deutsch_stats_v1', JSON.stringify(stats)); } catch(e){}
+          appStorage.set(LEGACY_STATS_KEY, JSON.stringify(stats));
         }
         if(merged.starred){
           if(starredSet instanceof Set){
@@ -12643,8 +12435,7 @@ async function init(){
           const target = typeof merged.dailyGoal === 'object' ? merged.dailyGoal.target : merged.dailyGoal;
           const updatedAt = typeof merged.dailyGoal === 'object' && typeof merged.dailyGoal.updatedAt === 'string' ? merged.dailyGoal.updatedAt : '';
           if(Number.isInteger(target) && target >= 5 && target <= 200){
-            if(appStorage) appStorage.set(STORAGE_KEYS.DAILY_GOAL, String(target));
-            if(window.localStorage) try { window.localStorage.setItem('deutsch_daily_goal_v1', String(target)); } catch(e){}
+            if(appStorage) appStorage.set(DAILY_GOAL_KEY, String(target));
             if(updatedAt){
               setDailyGoalUpdatedAt(updatedAt);
             }
@@ -12652,8 +12443,8 @@ async function init(){
         }
       }
     });
-    const hadSyncEnabled = Boolean(window.localStorage && window.localStorage.getItem('deutsch_sync_enabled') === '1');
-    const redirectPending = Boolean(window.localStorage && window.localStorage.getItem('deutsch_sync_redirect_pending') === '1');
+    const hadSyncEnabled = Boolean(appStorage.get(SYNC_ENABLED_KEY) === '1');
+    const redirectPending = Boolean(appStorage.get(SYNC_REDIRECT_PENDING_KEY) === '1');
     window.syncManager.init();
     window.syncManager.subscribe((status, event)=>{
       refreshAfterSync(status, event);

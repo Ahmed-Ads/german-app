@@ -42,6 +42,13 @@ describe('I2: Persistent Storage & Backup Reminder Logic', () => {
   });
 
   function createEnv(initialStats = { totalAnswered: 0 }, initialProgress = {}) {
+    // Stage 3: the helpers moved to src/data/storage-port.js and now read
+    // through appStorage. Keep the same localStorage assertions by shimming it.
+    const appStorage = {
+      get: (key) => mockLocalStorage.getItem(key),
+      set: (key, val) => mockLocalStorage.setItem(key, val),
+      remove: (key) => mockLocalStorage.removeItem(key)
+    };
     const setup = `
       let stats = ${JSON.stringify(initialStats)};
       let progress = ${JSON.stringify(initialProgress)};
@@ -70,8 +77,9 @@ describe('I2: Persistent Storage & Backup Reminder Logic', () => {
     return new Function(
       'navigator',
       'localStorage',
+      'appStorage',
       setup
-    )(mockNavigator, mockLocalStorage);
+    )(mockNavigator, mockLocalStorage, appStorage);
   }
 
   describe('requestPersistentStorageOnce()', () => {
@@ -131,14 +139,14 @@ describe('I2: Persistent Storage & Backup Reminder Logic', () => {
       expect(env.getLastBackupDate()).toBeNull();
     });
 
-    it('returns stored ISO date string from localStorage', () => {
+    it('returns stored ISO date string through appStorage', () => {
       const testDate = '2026-10-01T12:00:00.000Z';
       store['deutsch_last_backup_v1'] = testDate;
       const env = createEnv();
       expect(env.getLastBackupDate()).toBe(testDate);
     });
 
-    it('handles localStorage throwing (e.g. security error) gracefully', () => {
+    it('handles appStorage throwing (e.g. security error) gracefully', () => {
       mockLocalStorage.getItem = vi.fn(() => { throw new Error('Access denied'); });
       const env = createEnv();
       expect(env.getLastBackupDate()).toBeNull();

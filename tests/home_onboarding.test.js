@@ -180,9 +180,11 @@ describe('Phase B3 data safety (sync payload + storage keys unchanged)', () => {
   });
 
   it('STORAGE_KEYS still contains exactly the six existing keys', () => {
-    const block = html.match(/const STORAGE_KEYS = \{[\s\S]*?\};/);
+    // Stage 3: the registry lives in src/data/keys.js.
+    const keysSource = fs.readFileSync(path.join(rootDir, 'src', 'data', 'keys.js'), 'utf8');
+    const block = keysSource.match(/const STORAGE_KEYS = Object\.freeze\(\{[\s\S]*?\}\);/);
     expect(block).not.toBeNull();
-    const keys = [...block[0].matchAll(/:\s*'([^']+)'/g)].map(m => m[1]).sort();
+    const keys = [...block[0].matchAll(/\['([^']+)'\]\.name/g)].map(m => m[1]).sort();
     expect(keys).toEqual([
       'deutsch_daily_goal_v1', 'deutsch_schema_version',
       'deutsch_srs_v1', 'deutsch_starred_v1',
@@ -192,7 +194,7 @@ describe('Phase B3 data safety (sync payload + storage keys unchanged)', () => {
   });
 
   it('the onboarding goal writes the existing daily-goal key and format', () => {
-    expect(html.includes("window.localStorage.setItem('deutsch_daily_goal_v1', String(clamped))")).toBe(true);
-    expect(html.includes("localStorage.getItem('deutsch_daily_goal_v1')")).toBe(true);
+    expect(html.includes('appStorage.set(DAILY_GOAL_KEY, String(clamped))')).toBe(true);
+    expect(html.includes('appStorage.get(DAILY_GOAL_KEY)')).toBe(true);
   });
 });

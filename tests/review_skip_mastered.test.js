@@ -83,6 +83,8 @@ function makeSandbox(initialSrs = {}) {
 
   const code = [
     `const SRS_INTERVALS = ${JSON.stringify(SRS_INTERVALS)};`,
+    `const SRS_KEY = 'deutsch_srs_v1';`,
+    `const appStorage = { get: (k) => window.localStorage.getItem(k), set: (k, v) => window.localStorage.setItem(k, v), remove: (k) => window.localStorage.removeItem(k) };`,
     `let srsStore = ${JSON.stringify(initialSrs)};`,
     `let exState = null;`,
     loadFunction('todayStr'),

@@ -111,6 +111,8 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
       const ctxCode = `
         return (async () => {
           let starredSet = new Set();
+          const STARRED_KEY = 'deutsch_starred_v1';
+          const appStorage = { get: (k) => mockLocalStorage.getItem(k) };
           const window = { localStorage: mockLocalStorage };
           ${extractFn('loadStarred')}
           await loadStarred();
@@ -141,6 +143,8 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
         return (async () => {
           let srsStore = {};
           function todayStr() { return '2026-10-18'; }
+          const SRS_KEY = 'deutsch_srs_v1';
+          const appStorage = { get: (k) => mockLocalStorage.getItem(k) };
           const window = { localStorage: mockLocalStorage };
           ${extractFn('loadSrs')}
           await loadSrs();
@@ -484,6 +488,9 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
         const PROGRESS_MODES = ["mcq", "written", "article", "plural", "listen"];
         const appStorage = { set: () => {} };
         const STORAGE_KEYS = { PROGRESS: 'prog', STATS: 'st', STARRED: 'star', SRS: 'sr', DAILY_GOAL: 'dg' };
+        const LEGACY_PROGRESS_KEY = 'deutsch_lern_v1';
+        const LEGACY_STATS_KEY = 'deutsch_stats_v1';
+        const DATA_FORMAT_KEY = 'deutsch_data_format_v1';
         const window = {
           alert: () => {},
           confirm: () => true,
@@ -618,6 +625,9 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
         const PROGRESS_MODES = ["mcq", "written", "article", "plural", "listen"];
         const appStorage = { set: () => {} };
         const STORAGE_KEYS = { PROGRESS: 'prog', STATS: 'st', STARRED: 'star', SRS: 'sr', DAILY_GOAL: 'dg' };
+        const LEGACY_PROGRESS_KEY = 'deutsch_lern_v1';
+        const LEGACY_STATS_KEY = 'deutsch_stats_v1';
+        const DATA_FORMAT_KEY = 'deutsch_data_format_v1';
         const window = {
           alert: () => {},
           confirm: () => true,
