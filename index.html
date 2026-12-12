@@ -7505,9 +7505,13 @@ function showUpdateBar() {
 }
 if (typeof window !== 'undefined') window.showUpdateBar = showUpdateBar;
 
+function safeArticle(article){
+  const a = String(article == null ? '' : article).toLowerCase().trim();
+  return (a === 'der' || a === 'die' || a === 'das') ? a : '';
+}
 function genderTag(article){
-  if(!article) return '';
-  const a = article.toLowerCase().trim();
+  const a = safeArticle(article);
+  if(!a) return '';
   return `<span class="gender-tag ${a}">${a}</span>`;
 }
 
@@ -7797,6 +7801,15 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
   const validModes = new Set(typeof PROGRESS_MODES !== 'undefined' ? PROGRESS_MODES : ['mcq', 'written', 'article', 'plural', 'listen', 'conj']);
   const legacyMap = (typeof SyncMergePolicy !== 'undefined' && SyncMergePolicy && SyncMergePolicy.LEGACY_INDEX_IDS) || null;
   const maxLegacyWords = (catId) => Math.max(catWordCounts.get(catId) || 0, (legacyMap && legacyMap[catId] ? legacyMap[catId].length : 0));
+  const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
+  const hasForbiddenKey = (obj) => !!obj && typeof obj === 'object' && Object.keys(obj).some(k => forbiddenKeys.has(k));
+  const isYmd = (s) => {
+    if(typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const y = Number(s.slice(0, 4)), m = Number(s.slice(5, 7)), d = Number(s.slice(8, 10));
+    if(m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
 
   const hasProgress = data.progress !== undefined;
   const hasStats = data.stats !== undefined;
@@ -7814,6 +7827,9 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
       return { valid: false, error: 'حقل التقدم (progress) غير صالح أو فارغ.' };
     }
     for(const [catId, catVal] of Object.entries(data.progress)){
+      if(forbiddenKeys.has(catId)){
+        return { valid: false, error: `القسم «${catId}» في بيانات التقدم غير مسموح.` };
+      }
       if(!knownCatIds.has(catId)){
         return { valid: false, error: `القسم «${catId}» في بيانات التقدم غير معروف في التطبيق.` };
       }
@@ -7822,6 +7838,9 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
       }
       const maxWords = catWordCounts.get(catId) || 0;
       for(const [mKey, mVal] of Object.entries(catVal)){
+        if(forbiddenKeys.has(mKey)){
+          return { valid: false, error: `الوضع «${mKey}» في القسم «${catId}» غير مسموح.` };
+        }
         if(mKey === 'coreAcked'){
           if(typeof mVal !== 'boolean') return { valid: false, error: `حقل coreAcked في القسم «${catId}» غير صالح.` };
           continue;
@@ -7840,6 +7859,9 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
             return { valid: false, error: `عدادات الكلمات في «${catId}/${mKey}» غير صالحة.` };
           }
           for(const [keyStr, cnt] of Object.entries(mVal.counts)){
+            if(forbiddenKeys.has(keyStr)){
+              return { valid: false, error: `معرف الكلمة (${keyStr}) في القسم «${catId}» غير مسموح.` };
+            }
             if(/^\d+$/.test(keyStr)){
               const wIdx = parseInt(keyStr, 10);
               if(!Number.isInteger(wIdx) || wIdx < 0 || wIdx >= maxLegacyWords(catId)){
@@ -7855,6 +7877,9 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
             }
           }
         }
+        if(mVal.coreAcked !== undefined && typeof mVal.coreAcked !== 'boolean'){
+          return { valid: false, error: `حقل coreAcked في الوضع «${mKey}» بالقسم «${catId}» غير صالح.` };
+        }
       }
     }
   }
@@ -7863,6 +7888,9 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
   if(hasStats){
     if(typeof data.stats !== 'object' || data.stats === null || Array.isArray(data.stats)){
       return { valid: false, error: 'حقل الإحصائيات (stats) غير صالح أو فارغ.' };
+    }
+    if(hasForbiddenKey(data.stats)){
+      return { valid: false, error: 'حقل الإحصائيات (stats) يحتوي على مفتاح غير مسموح.' };
     }
     const numFields = ['current', 'longest', 'totalAnswered', 'totalCorrect'];
     for(const f of numFields){
@@ -7876,8 +7904,8 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
     if(data.stats.totalCorrect !== undefined && data.stats.totalAnswered !== undefined && data.stats.totalCorrect > data.stats.totalAnswered){
       return { valid: false, error: 'عدد الإجابات الصحيحة لا يمكن أن يتجاوز إجمالي الإجابات.' };
     }
-    if(data.stats.lastDate !== undefined && data.stats.lastDate !== null && typeof data.stats.lastDate !== 'string'){
-      return { valid: false, error: 'تاريخ آخر تدريب في الإحصائيات غير صالح.' };
+    if(data.stats.lastDate !== undefined && data.stats.lastDate !== null && !isYmd(data.stats.lastDate)){
+      return { valid: false, error: 'تاريخ آخر تدريب في الإحصائيات يجب أن يكون بصيغة YYYY-MM-DD أو فارغاً.' };
     }
   }
 
@@ -7885,6 +7913,9 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
   if(hasStarred){
     if(!Array.isArray(data.starred)){
       return { valid: false, error: 'حقل المفضلة (starred) يجب أن يكون مصفوفة.' };
+    }
+    if(data.starred.length > 5000){
+      return { valid: false, error: 'عدد الكلمات في المفضلة يتجاوز الحد الأقصى المسموح (5000).' };
     }
     for(const item of data.starred){
       if(typeof item !== 'string'){
@@ -7922,6 +7953,12 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
     if(typeof data.srs !== 'object' || data.srs === null || Array.isArray(data.srs)){
       return { valid: false, error: 'حقل التكرار المتباعد (srs) غير صالح.' };
     }
+    if(hasForbiddenKey(data.srs)){
+      return { valid: false, error: 'حقل التكرار المتباعد (srs) يحتوي على مفتاح غير مسموح.' };
+    }
+    if(Object.keys(data.srs).length > 5000){
+      return { valid: false, error: 'عدد سجلات التكرار المتباعد (srs) يتجاوز الحد الأقصى المسموح (5000).' };
+    }
     for(const [k, rec] of Object.entries(data.srs)){
       if(/^[a-z0-9-]+_\d+$/.test(k)){
         const lastIdx = k.lastIndexOf('_');
@@ -7946,20 +7983,26 @@ function validateBackupData(data, categoriesList = (typeof CATEGORIES !== 'undef
       if(typeof rec !== 'object' || rec === null || Array.isArray(rec)){
         return { valid: false, error: `سجل SRS للكلمة «${k}» غير صالح.` };
       }
+      if(hasForbiddenKey(rec)){
+        return { valid: false, error: `سجل SRS للكلمة «${k}» يحتوي على مفتاح غير مسموح.` };
+      }
       if(rec.box !== undefined && (!Number.isInteger(rec.box) || rec.box < 0 || rec.box > 4)){
         return { valid: false, error: `رقم صندوق SRS للكلمة «${k}» يجب أن يكون بين 0 و 4.` };
       }
-      if(rec.lastDate !== undefined && typeof rec.lastDate !== 'string'){
-        return { valid: false, error: `تاريخ المراجعة السابق للكلمة «${k}» غير صالح.` };
+      if(rec.lastDate !== undefined && !isYmd(rec.lastDate)){
+        return { valid: false, error: `تاريخ المراجعة السابق للكلمة «${k}» يجب أن يكون بصيغة YYYY-MM-DD.` };
       }
-      if(rec.nextDate !== undefined && typeof rec.nextDate !== 'string'){
-        return { valid: false, error: `تاريخ المراجعة القادم للكلمة «${k}» غير صالح.` };
+      if(rec.nextDate !== undefined && !isYmd(rec.nextDate)){
+        return { valid: false, error: `تاريخ المراجعة القادم للكلمة «${k}» يجب أن يكون بصيغة YYYY-MM-DD.` };
       }
     }
   }
 
   // 5. DailyGoal validation
   if(hasGoal){
+    if(typeof data.dailyGoal === 'object' && data.dailyGoal !== null && (Array.isArray(data.dailyGoal) || hasForbiddenKey(data.dailyGoal))){
+      return { valid: false, error: 'حقل الهدف اليومي (dailyGoal) يحتوي على مفتاح غير مسموح.' };
+    }
     const g = typeof data.dailyGoal === 'object' && data.dailyGoal !== null ? data.dailyGoal.target : data.dailyGoal;
     const numG = Number(g);
     if(isNaN(numG) || !Number.isInteger(numG) || numG < 5 || numG > 200){
@@ -8038,6 +8081,17 @@ function importBackup(jsonStr){
     data = SyncMergePolicy.migrateLegacyUserData(data, CATEGORIES);
   }
 
+  const isYmd = (s) => {
+    if(typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const y = Number(s.slice(0, 4)), m = Number(s.slice(5, 7)), d = Number(s.slice(8, 10));
+    if(m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
+  const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
+  const STATS_LIMITS = { current: 1000000, longest: 1000000, totalAnswered: 1000000000, totalCorrect: 1000000000, todayCount: 1000000 };
+  let droppedCount = 0;
+
   const allActiveWordIds = new Set();
   CATEGORIES.forEach(c => {
     if(Array.isArray(c.words)) c.words.forEach(w => { if(w && w.id) allActiveWordIds.add(w.id); });
@@ -8081,12 +8135,16 @@ function importBackup(jsonStr){
       const cleanCat = {};
       for(const [m, mVal] of Object.entries(catVal)){
         if(m === 'coreAcked'){
-          cleanCat[m] = mVal;
+          if(typeof mVal === 'boolean') cleanCat[m] = mVal;
+          else droppedCount++;
         } else if(typeof mVal === 'object' && mVal !== null){
           let unlocked = Number.isInteger(mVal.unlocked) ? Math.max(0, mVal.unlocked) : 0;
           unlocked = Math.min(unlocked, maxWords);
           const cleanM = { unlocked, counts: {} };
-          if(mVal.coreAcked !== undefined) cleanM.coreAcked = mVal.coreAcked;
+          if(mVal.coreAcked !== undefined){
+            if(typeof mVal.coreAcked === 'boolean') cleanM.coreAcked = mVal.coreAcked;
+            else droppedCount++;
+          }
           if(typeof mVal.counts === 'object' && mVal.counts !== null){
             for(const [k, cnt] of Object.entries(mVal.counts)){
               if(!Number.isInteger(cnt) || cnt < 0) continue;
@@ -8103,7 +8161,22 @@ function importBackup(jsonStr){
     appStorage.set(LEGACY_PROGRESS_KEY, JSON.stringify(progress));
   }
   if(data.stats !== undefined){
-    stats = data.stats;
+    const cleanStats = {};
+    for(const key of Object.keys(data.stats)){
+      if(forbiddenKeys.has(key)) continue;
+      if(key === 'lastDate'){
+        const v = data.stats.lastDate;
+        if(v === null || isYmd(v)) cleanStats.lastDate = v;
+        else droppedCount++;
+      } else if(Object.prototype.hasOwnProperty.call(STATS_LIMITS, key)){
+        const n = data.stats[key];
+        if(Number.isInteger(n) && n >= 0) cleanStats[key] = Math.min(n, STATS_LIMITS[key]);
+        else droppedCount++;
+      } else {
+        droppedCount++;
+      }
+    }
+    stats = cleanStats;
     appStorage.set(STORAGE_KEYS.STATS, JSON.stringify(stats));
     appStorage.set(LEGACY_STATS_KEY, JSON.stringify(stats));
   }
@@ -8114,7 +8187,25 @@ function importBackup(jsonStr){
   if(data.srs !== undefined && typeof data.srs === 'object' && data.srs !== null){
     const cleanSrs = {};
     for(const [k, v] of Object.entries(data.srs)){
-      if(allActiveWordIds.has(k)) cleanSrs[k] = v;
+      if(!allActiveWordIds.has(k)) continue;
+      if(!v || typeof v !== 'object' || Array.isArray(v)){
+        droppedCount++;
+        continue;
+      }
+      const cleanRec = {};
+      const box = (Number.isInteger(v.box) && v.box >= 0 && v.box <= 4) ? v.box : 0;
+      cleanRec.box = box;
+      for(const recKey of Object.keys(v)){
+        if(forbiddenKeys.has(recKey)){ droppedCount++; continue; }
+        if(recKey === 'box') continue;
+        if(recKey === 'lastDate' || recKey === 'nextDate'){
+          if(isYmd(v[recKey])) cleanRec[recKey] = v[recKey];
+          else droppedCount++;
+        } else {
+          droppedCount++;
+        }
+      }
+      cleanSrs[k] = cleanRec;
     }
     srsStore = cleanSrs;
     saveSrsSoon();
@@ -8124,23 +8215,44 @@ function importBackup(jsonStr){
   }
   if(data.dailyGoal !== undefined){
     if(typeof data.dailyGoal === 'object' && data.dailyGoal !== null){
-      setDailyGoal(Number(data.dailyGoal.target) || 20, true, data.dailyGoal.updatedAt || '');
+      let updatedAt = '';
+      for(const key of Object.keys(data.dailyGoal)){
+        if(forbiddenKeys.has(key)){ droppedCount++; continue; }
+        if(key === 'updatedAt'){
+          const ts = data.dailyGoal.updatedAt;
+          if(typeof ts === 'string' && ts.length <= 40) updatedAt = ts;
+          else droppedCount++;
+        } else if(key === 'target'){
+          // handled below
+        } else {
+          droppedCount++;
+        }
+      }
+      setDailyGoal(Number(data.dailyGoal.target) || 20, true, updatedAt);
     } else {
       setDailyGoal(Number(data.dailyGoal), true);
     }
   }
 
-  showToast('تمت استعادة النسخة الاحتياطية بنجاح 🎉');
+  const successMsg = 'تمت استعادة النسخة الاحتياطية بنجاح 🎉';
+  showToast(droppedCount > 0
+    ? `${successMsg} (تم تجاهل ${droppedCount} من الحقول أو القيم غير الصالحة)`
+    : successMsg);
   render();
 }
 
 function triggerImportBackup(){
+  const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.json,application/json';
   input.onchange = e => {
     const file = e.target.files[0];
     if(!file) return;
+    if(file.size > MAX_BACKUP_BYTES){
+      alert('فشل استيراد النسخة الاحتياطية:\nحجم الملف كبير جداً. الحد الأقصى المسموح به هو 5 ميجابايت.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = ev => importBackup(ev.target.result);
     reader.readAsText(file);
@@ -8229,7 +8341,8 @@ function resultSummaryHtml(correct, total, opts){
   const C = 2 * Math.PI * R;
   const dash = Math.max(0, Math.min(C, (pct / 100) * C));
   const headline = opts.headline || (pct >= 70 ? 'أحسنت' : 'واصل التدريب');
-  const sub = opts.sub || '';
+  const subHtml = opts.subHtml != null ? String(opts.subHtml) : '';
+  const sub = opts.subHtml != null ? '' : escapeHtml(opts.sub || '');
   const wrong = Math.max(0, t - c);
   const goalDone = getTodayCount();
   const goalTarget = getDailyGoal();
@@ -8238,7 +8351,7 @@ function resultSummaryHtml(correct, total, opts){
   const missedHtml = missed.length ? `
     <div class="res-missed">
       <h3 class="res-missed-title">كلمات تحتاج مراجعة</h3>
-      <ul class="res-missed-list">${missed.map(m => `<li>${m}</li>`).join('')}</ul>
+      <ul class="res-missed-list">${missed.map(m => `<li>${escapeHtml(String(m == null ? '' : m))}</li>`).join('')}</ul>
     </div>` : '';
   return `
     <div class="res-ring" role="img" aria-label="${c} / ${t} (${pct}%)">
@@ -8252,7 +8365,7 @@ function resultSummaryHtml(correct, total, opts){
       </div>
     </div>
     <h2 class="res-headline">${escapeHtml(headline)}</h2>
-    ${sub ? `<p class="res-sub">${sub}</p>` : ''}
+    ${(subHtml || sub) ? `<p class="res-sub">${subHtml || sub}</p>` : ''}
     <div class="res-chips">
       <span class="res-chip res-chip-ok">${c} صحيحة</span>
       <span class="res-chip res-chip-bad">${wrong} تحتاج مراجعة</span>
@@ -8805,7 +8918,7 @@ function renderConjExercise(){
     app.innerHTML = `
       ${headerHtml(true, 'رجوع لأوضاع القسم')}
       <div class="done-card res-card">
-        ${resultSummaryHtml(score, totalVerbs, { headline: 'اكتملت الجولة!', sub: `<b>${mastered}</b> / <b>${cat.words.length}</b> فعلاً أتقنتَ تصريفه حتى الآن` })}
+        ${resultSummaryHtml(score, totalVerbs, { headline: 'اكتملت الجولة!', subHtml: `<b>${mastered}</b> / <b>${cat.words.length}</b> فعلاً أتقنتَ تصريفه حتى الآن` })}
         ${missedHtml}
         <div class="res-actions">
           ${missedList.length ? '<button class="res-primary" id="conjRetryMissedBtn">تدرّب على الأفعال الخاطئة</button>' : ''}
@@ -9147,10 +9260,16 @@ function hashForView(v){
 function viewFromHash(hash){
   const parts = String(hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
   const base = { screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false };
+  const isKnownCatId = (id) => typeof CATEGORIES !== 'undefined' && Array.isArray(CATEGORIES) && CATEGORIES.some(c => c && c.id === id);
+  const CAT_MODES = ['mcq','written','article','plural','listen','conj','quiz','review'];
+  const FREE_MODES = ['globalMcq','globalWritten','diffMcq','diffWritten','srsReview','starredReview','conj'];
   if(!parts.length || parts[0] === 'home') return base;
   if(parts[0] === 'sections'){
-    if(parts[1] && parts[2] === 'words') return Object.assign(base, { screen:'wordlist', catId:parts[1] });
-    if(parts[1]) return Object.assign(base, { screen:'modes', catId:parts[1] });
+    if(parts[1]){
+      if(!isKnownCatId(parts[1])) return Object.assign(base, { screen:'sections' });
+      if(parts[2] === 'words') return Object.assign(base, { screen:'wordlist', catId:parts[1] });
+      return Object.assign(base, { screen:'modes', catId:parts[1] });
+    }
     return Object.assign(base, { screen:'sections' });
   }
   if(parts[0] === 'review'){
@@ -9168,8 +9287,13 @@ function viewFromHash(hash){
     return Object.assign(base, { screen:'account' });
   }
   if(parts[0] === 'train' && parts[1]){
-    if(parts[2] === 'flashcards') return Object.assign(base, { screen:'flashcards', catId:parts[1] });
-    if(parts[2]) return Object.assign(base, { screen:'exercise', catId:parts[1], mode:parts[2] });
+    if(parts[2]){
+      if(!isKnownCatId(parts[1])) return base;
+      if(parts[2] === 'flashcards') return Object.assign(base, { screen:'flashcards', catId:parts[1] });
+      if(!CAT_MODES.includes(parts[2])) return base;
+      return Object.assign(base, { screen:'exercise', catId:parts[1], mode:parts[2] });
+    }
+    if(!FREE_MODES.includes(parts[1])) return base;
     return Object.assign(base, { screen:'exercise', mode:parts[1] });
   }
   return base;
@@ -9441,7 +9565,7 @@ function headerHtml(showBack, backTo){
         <span class="streak-num">${s}</span>
         <span class="streak-lbl">${sLabel}</span>
       </div>
-      ${showBack ? `<button class="backbtn" id="backBtn">${backTo}</button>` : ''}
+      ${showBack ? `<button class="backbtn" id="backBtn">${escapeHtml(backTo)}</button>` : ''}
     </div>
   </header>`;
 }
@@ -10545,7 +10669,8 @@ function renderMasteredList(){
   const rows = entries.map(it => {
     const w = it.word;
     const c = it.cat;
-    const artHtml = c.hasArticles && w.a ? `<span class="wl-art art-${w.a}">${w.a}</span> ` : '';
+    const art = safeArticle(c.hasArticles ? w.a : '');
+    const artHtml = art ? `<span class="wl-art art-${art}">${art}</span> ` : '';
     return `
       <div class="mastered-row" data-wid="${escapeAttr(w.id)}">
         <span class="mastered-word"><span class="de" lang="de" dir="ltr">${artHtml}${escapeHtml(w.n)}</span></span>
@@ -10583,10 +10708,13 @@ function renderMasteredList(){
 }
 
 function accountRow(sub, label, value){
+  const safeSub = escapeAttr(sub);
+  const safeLabel = escapeHtml(label);
+  const safeValue = escapeHtml(value);
   return `
-    <button type="button" class="b5-account-row" data-account-sub="${sub}">
-      <span class="b5-row-label">${label}</span>
-      <span class="b5-row-value">${value}<span class="b5-chevron" aria-hidden="true">‹</span></span>
+    <button type="button" class="b5-account-row" data-account-sub="${safeSub}">
+      <span class="b5-row-label">${safeLabel}</span>
+      <span class="b5-row-value">${safeValue}<span class="b5-chevron" aria-hidden="true">‹</span></span>
     </button>`;
 }
 
@@ -10608,7 +10736,7 @@ function renderAccount(sub){
       <div class="b5-account-sync">${card}</div>
       <div class="b5-settings-card">
         ${accountRow('goal', 'الهدف اليومي', arCount(getDailyGoal(),'word'))}
-        ${accountRow('voice', 'صوت النطق', escapeHtml(voice.currentName))}
+        ${accountRow('voice', 'صوت النطق', voice.currentName)}
         ${accountRow('backup', 'نسخة احتياطية', 'تصدير / استيراد')}
         ${accountRow('sync', 'المزامنة', syncStatusValue(st))}
         ${accountRow('about', 'عن التطبيق', 'Kanz')}
@@ -10680,6 +10808,11 @@ function renderStats(section){
 }
 function renderModes(){
   const cat = CATEGORIES.find(c=>c.id===view.catId);
+  if(!cat){
+    view = { screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false };
+    renderHome();
+    return;
+  }
   const mcqPct = categoryProgressPct(cat.id,'mcq');
   const wPct = categoryProgressPct(cat.id,'written');
   const artPct = cat.hasArticles ? categoryProgressPct(cat.id,'article') : null;
@@ -10733,14 +10866,20 @@ function renderModes(){
 
 function renderWordList(){
   const cat = CATEGORIES.find(c=>c.id===view.catId);
+  if(!cat){
+    view = { screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false };
+    renderHome();
+    return;
+  }
   const core = coreCountFor(cat);
   const rows = cat.words.map((w,i)=>{
     const text = cat.hasArticles && w.a ? `${w.a} ${w.n}` : w.n;
     const divider = (i === core && core < cat.words.length)
       ? `<div class="wl-divider">باقي الكلمات إضافية (extra) — كمّلها براحتك بعد ما تتقن الأساسي</div>` : '';
     const isTarget = view.highlightIdx === i;
-    const artHtml = cat.hasArticles && w.a
-      ? `<span class="wl-art art-${w.a}">${w.a}</span> ` : '';
+    const art = safeArticle(cat.hasArticles ? w.a : '');
+    const artHtml = art
+      ? `<span class="wl-art art-${art}">${art}</span> ` : '';
     const starred = isStarred(cat.id, i);
     const pluralHtml = w.pl
       ? `<span class="wl-plural"><span class="wl-plural-label">الجمع:</span> <span class="de wl-plural-de" lang="de" dir="ltr">${escapeHtml(w.pl)}</span></span>`
@@ -10939,6 +11078,11 @@ function renderExercise(){
   if(view.mode === 'starredReview') return renderStarredReviewStep();
   if(view.mode === 'conj') return renderConjExercise();
   const cat = CATEGORIES.find(c=>c.id===view.catId);
+  if(!cat){
+    view = { screen:'home', catId:null, mode:null, highlightIdx:null, fromSearch:false };
+    renderHome();
+    return;
+  }
   const mode = view.mode;
   if(mode === 'quiz') return renderQuiz(cat);
   if(mode === 'review') return renderReviewCat(cat);
@@ -11588,8 +11732,9 @@ function renderFlashcards(){
 
   const item = queue[exState.pos];
   const w = item.word;
-  const fullDe = cat.hasArticles && w.a ? `${w.a} ${w.n}` : w.n;
-  const gTag = cat.hasArticles && w.a ? genderTag(w.a) : '';
+  const art = safeArticle(cat.hasArticles ? w.a : '');
+  const fullDe = art ? `${art} ${w.n}` : w.n;
+  const gTag = art ? genderTag(art) : '';
   const isSt = isStarred(cat.id, item.idx);
 
   app.innerHTML = `
@@ -11665,8 +11810,9 @@ function renderStarredList(){
     const w = item.word;
     const cat = item.cat;
     const text = cat.hasArticles && w.a ? `${w.a} ${w.n}` : w.n;
-    const artHtml = cat.hasArticles && w.a
-      ? `<span class="wl-art art-${w.a}">${w.a}</span> ` : '';
+    const art = safeArticle(cat.hasArticles ? w.a : '');
+    const artHtml = art
+      ? `<span class="wl-art art-${art}">${art}</span> ` : '';
     return `
     <div class="wl-row wl-row-starred" data-cat="${escapeAttr(item.catId)}" data-idx="${item.idx}">
       <span class="wl-word"><span class="de wl-de" lang="de" dir="ltr">${artHtml}${escapeHtml(w.n)}</span></span>
