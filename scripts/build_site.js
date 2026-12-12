@@ -21,6 +21,7 @@
  * Never includes tests, audit, scripts, proof, node_modules, .bak, .git, or any auxiliary files.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -80,6 +81,74 @@ function resolveFirebaseApiKey(options = {}) {
     );
   }
   return { apiKey: value, source };
+}
+
+function extractInlineScriptHashes(html) {
+  const hashes = [];
+  const scriptRe = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let match;
+  while ((match = scriptRe.exec(html)) !== null) {
+    // HTML parsers normalize CRLF/CR to LF before a browser hashes inline script text.
+    const source = match[1].replace(/\r\n?/g, '\n');
+    const digest = crypto.createHash('sha256').update(source, 'utf8').digest('base64');
+    hashes.push("'sha256-" + digest + "'");
+  }
+  return hashes;
+}
+
+function resolveAuthDomain(configCode) {
+  const match = configCode.match(/authDomain\s*:\s*["']([^"']+)["']/);
+  if (!match) {
+    throw new Error('firebase-config.js is missing authDomain; cannot build CSP frame-src/connect-src safely.');
+  }
+  return match[1];
+}
+
+function buildContentSecurityPolicy(inlineScriptHashes, authDomain) {
+  if (!Array.isArray(inlineScriptHashes) || inlineScriptHashes.length !== 2) {
+    throw new Error(
+      'Expected exactly two inline <script> blocks in the final index.html for CSP hashes; found ' +
+      (Array.isArray(inlineScriptHashes) ? inlineScriptHashes.length : 0) + '.'
+    );
+  }
+  const firebaseOrigin = 'https://' + authDomain;
+  return [
+    "default-src 'self'",
+    "script-src 'self' " + inlineScriptHashes.join(' '),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    'connect-src \'self\' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com ' + firebaseOrigin,
+    'frame-src ' + firebaseOrigin + ' https://accounts.google.com',
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "manifest-src 'self'",
+    "worker-src 'self'"
+  ].join('; ');
+}
+
+function injectCspIntoHeaders(headersText, policy) {
+  const lines = headersText.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trim() === '/*');
+  if (start === -1) {
+    throw new Error('_headers is missing the /* rule required for CSP injection.');
+  }
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (lines[i].trim() === '' || !/^\s/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  const already = lines.slice(start, end).some((line) =>
+    /^\s*Content-Security-Policy-Report-Only\s*:/.test(line)
+  );
+  if (already) {
+    throw new Error('_headers already contains a Content-Security-Policy-Report-Only header.');
+  }
+  lines.splice(end, 0, '  Content-Security-Policy-Report-Only: ' + policy);
+  return lines.join('\n');
 }
 
 function copyRecursiveSync(src, dest) {
@@ -149,6 +218,17 @@ function buildSite(customSiteDir = null, options = {}) {
   fs.writeFileSync(path.join(targetDir, 'firebase-config.js'), configCode, 'utf8');
   console.log(`  ✓ Copied: firebase-config.js -> firebase-config.js (${firebase.apiKey ? 'apiKey injected' : 'placeholder kept'})`);
 
+  // 2c. Report-only CSP: hash the two inline scripts from the FINAL built index.html and
+  // inject the policy into site/_headers. Hashes are never hand-pasted into the repository.
+  const builtHtml = fs.readFileSync(path.join(targetDir, 'index.html'), 'utf8');
+  const inlineScriptHashes = extractInlineScriptHashes(builtHtml);
+  const authDomain = resolveAuthDomain(configCode);
+  const csp = buildContentSecurityPolicy(inlineScriptHashes, authDomain);
+  const headersPath = path.join(targetDir, '_headers');
+  const headersText = fs.readFileSync(headersPath, 'utf8');
+  fs.writeFileSync(headersPath, injectCspIntoHeaders(headersText, csp), 'utf8');
+  console.log(`  ✓ Generated report-only CSP (${inlineScriptHashes.length} inline script hashes) in _headers`);
+
   // 3. Sync modules, vocabulary data, and vendor bundle
   const syncFiles = [
     { src: 'data/categories.js', dest: 'data/categories.js' },
@@ -203,4 +283,12 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildSite, resolveFirebaseApiKey, FIREBASE_KEY_PLACEHOLDER };
+module.exports = {
+  buildSite,
+  resolveFirebaseApiKey,
+  FIREBASE_KEY_PLACEHOLDER,
+  extractInlineScriptHashes,
+  resolveAuthDomain,
+  buildContentSecurityPolicy,
+  injectCspIntoHeaders
+};

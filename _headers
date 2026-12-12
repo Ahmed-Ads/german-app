@@ -1,11 +1,15 @@
 # Cloudflare Pages custom headers (ignored by GitHub Pages).
-# NOTE: no CSP / Cross-Origin-Opener-Policy on purpose: the app uses inline scripts and Firebase
-# signInWithPopup (Google sign-in), which those headers can break. Add them only after browser testing.
+# CSP is intentionally NOT hard-coded here. scripts/build_site.js computes the SHA-256
+# hashes of the final built index.html and injects Content-Security-Policy-Report-Only
+# into site/_headers. The CSP is report-only so Firebase sign-in and inline styles keep
+# working while violations are collected; it is not enforced yet.
+# No Cross-Origin-Opener-Policy on purpose: Firebase signInWithPopup needs window.opener.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=()
+  Strict-Transport-Security: max-age=31536000
 
 /sw.js
   Cache-Control: no-cache
