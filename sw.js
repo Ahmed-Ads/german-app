@@ -1,6 +1,6 @@
 // Service Worker for Kanz PWA
-// Cache Version: v39 (Stage 3: storage port + frozen key registry in src/data)
-const CACHE_NAME = 'deutsch-lernen-v39';
+// Cache Version: v40 (security hardening 2: normalized HTML cache keys)
+const CACHE_NAME = 'deutsch-lernen-v40';
 
 // Critical precache assets: Service Worker installation MUST fail if any of these cannot be cached,
 // ensuring the previous Service Worker remains active and clients are not left in a broken state.
@@ -14,11 +14,11 @@ const CRITICAL_ASSETS = [
   './fonts/fonts.css',
   './fonts/plex-arabic-400.woff2',
   './fonts/plex-latin-400.woff2',
-  './src/core/dates.js?v=39',
-  './src/core/text.js?v=39',
-  './src/core/srs-pure.js?v=39',
-  './src/data/keys.js?v=39',
-  './src/data/storage-port.js?v=39'
+  './src/core/dates.js?v=40',
+  './src/core/text.js?v=40',
+  './src/core/srs-pure.js?v=40',
+  './src/data/keys.js?v=40',
+  './src/data/storage-port.js?v=40'
 ];
 
 // Optional assets: Fonts, icons, and sync modules are cached defensively. If any fails to download,
@@ -154,12 +154,12 @@ self.addEventListener('fetch', event => {
     }
 
     // Network-First with 3-second timeout for HTML to ensure fast fallback offline or on poor network
-    // HTML responses are stored/looked up under a fragment-free URL: navigation URLs include the
-    // '#/route' fragment, and Cache Storage keys are exact URLs, so a hashed key would never be
-    // found by caches.match('./') and offline navigation would fail.
+    // HTML responses are stored/looked up under a normalized key: origin + pathname only.
+    // This strips both the '#/route' fragment (hash routing) and any query string (?utm=...),
+    // so unbounded navigation-query variants share one HTML cache entry while the canonical
+    // root key still matches caches.match('./') for offline clean-URL starts.
     const htmlCacheUrl = new URL(event.request.url);
-    htmlCacheUrl.hash = '';
-    const htmlCacheKey = htmlCacheUrl.href;
+    const htmlCacheKey = htmlCacheUrl.origin + htmlCacheUrl.pathname;
 
     event.respondWith(
       (async () => {

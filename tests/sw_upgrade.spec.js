@@ -333,73 +333,61 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
 
 
 /**
- * Stage 3 storage-port upgrade scenario.
+ * Security hardening 2: real v39 -> v40 upgrade scenario.
  *
- * The previous build is reconstructed as v38: the storage modules are moved
- * back inline and the src/data precache entries are removed, while src/core
- * stays external at ?v=38 (exactly the v38 layout). It proves that a v38
- * client upgrades to v39, loads the storage port, keeps its localStorage data,
- * and still starts offline from the v39 cache after one reload.
+ * Installs the genuine v39 service worker snapshot from fixtures, seeds a
+ * realistic learner profile, swaps in the current build, and proves that the
+ * v40 cache takes over after one reload with no console errors, the storage
+ * port intact, the learner data preserved, and offline start still working.
  */
-test.describe('Storage port upgrade (v38 inline storage -> v39 src/data modules)', () => {
+test.describe('Security hardening 2 upgrade (v39 -> v40)', () => {
   let server = null;
   let port = 0;
   let fixtureDir = '';
   let activeCacheName = '';
+  let prevCacheName = '';
 
   test.beforeAll(async () => {
     const rootDir = path.resolve(__dirname, '..');
     buildSite();
     const siteDir = path.join(rootDir, 'site');
-    fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-storage-upgrade-'));
+    fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-v39-v40-upgrade-'));
     copyRecursiveSync(siteDir, fixtureDir);
 
+    // 1. Install the genuine v39 worker snapshot, not a reconstruction.
+    const oldSwPath = path.join(__dirname, 'fixtures', 'sw_upgrade', 'old_sw_v39.js');
+    const oldSw = fs.readFileSync(oldSwPath, 'utf8');
+    const mPrev = oldSw.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+    if (!mPrev) throw new Error('Could not parse CACHE_NAME from the v39 fixture');
+    prevCacheName = mPrev[1];
+    if (prevCacheName !== 'deutsch-lernen-v39') {
+      throw new Error('v39 fixture must declare deutsch-lernen-v39, got ' + prevCacheName);
+    }
+    fs.writeFileSync(path.join(fixtureDir, 'sw.js'), oldSw, 'utf8');
+
+    // 2. Make the old build coherent: its five src/ script tags use ?v=39.
+    const htmlPath = path.join(fixtureDir, 'index.html');
+    const html = fs.readFileSync(htmlPath, 'utf8');
+    if ((html.match(/\?v=40/g) || []).length !== 5) {
+      throw new Error('expected five ?v=40 script tags in the current build');
+    }
+    fs.writeFileSync(htmlPath, html.replace(/\?v=40/g, '?v=39'), 'utf8');
+
+    // 3. Current worker must be exactly one cache version ahead.
     const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
-    const mCache = swCode.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
-    if (!mCache) throw new Error('Could not parse CACHE_NAME from sw.js');
-    activeCacheName = mCache[1];
-    const prevCacheName = activeCacheName.replace(/-v(\d+)$/, (_m, n) => '-v' + (Number(n) - 1));
-    if (prevCacheName === activeCacheName) throw new Error('CACHE_NAME must end in -v<number>');
-
-    // 1. Rebuild the previous v38 index.html: inline src/data, keep src/core
-    // external with the previous ?v=38.
-    const dataNames = ['keys.js', 'storage-port.js'];
-    let inline = '';
-    for (const name of dataNames) {
-      inline += '\n' + fs.readFileSync(path.join(fixtureDir, 'src', 'data', name), 'utf8');
+    const mActive = swCode.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+    if (!mActive) throw new Error('Could not parse CACHE_NAME from current sw.js');
+    activeCacheName = mActive[1];
+    const prevV = Number(prevCacheName.replace(/^.*-v/, ''));
+    const activeV = Number(activeCacheName.replace(/^.*-v/, ''));
+    if (activeV !== prevV + 1) {
+      throw new Error('expected the current cache to be one version after ' + prevCacheName + ', got ' + activeCacheName);
     }
-    const html = fs.readFileSync(path.join(fixtureDir, 'index.html'), 'utf8');
-    const dataTagRe = /\r?\n<script src="src\/data\/[^"]+"><\/script>/g;
-    const dataTags = html.match(dataTagRe) || [];
-    if (dataTags.length !== dataNames.length) {
-      throw new Error('expected ' + dataNames.length + ' data tags, found ' + dataTags.length);
-    }
-    const anchor = '<script>\n/* ======================= FIREBASE BUNDLE LAZY LOADER';
-    if (html.indexOf(anchor) === -1) throw new Error('inline app script anchor not found');
-    const prevHtml = html
-      .replace(dataTagRe, '')
-      .replace(/src\/core\/([a-z0-9-]+)\.js\?v=\d+/g, 'src/core/$1.js?v=' + prevCacheName.replace(/^.*-v/, ''))
-      .replace(anchor, '<script>' + inline + '\n/* ======================= FIREBASE BUNDLE LAZY LOADER');
-    if (prevHtml.includes('src="src/data/')) throw new Error('previous index.html must not reference src/data');
-    if (!prevHtml.includes('const STORAGE_KEY_REGISTRY')) throw new Error('previous index.html must inline the registry');
-    fs.writeFileSync(path.join(fixtureDir, 'index.html'), prevHtml, 'utf8');
 
-    // 2. Previous sw.js: v38 cache, src/core at ?v=38, no src/data precache.
-    let prevSw = fs.readFileSync(path.join(fixtureDir, 'sw.js'), 'utf8')
-      .replace(activeCacheName, prevCacheName)
-      .replace(/,\r?\n\s*'\.\/src\/data\/[^']+'/g, '');
-    prevSw = prevSw.replace(/\?v=\d+/g, '?v=' + prevCacheName.replace(/^.*-v/, ''));
-    if (prevSw.includes("'./src/data")) throw new Error('previous sw.js must not precache src/data');
-    if (!prevSw.includes('src/core/dates.js?v=' + prevCacheName.replace(/^.*-v/, ''))) {
-      throw new Error('previous sw.js must precache src/core at ?v=38');
-    }
-    fs.writeFileSync(path.join(fixtureDir, 'sw.js'), prevSw, 'utf8');
-
-    // 3. Serve the previous build.
     server = createStaticServer(fixtureDir);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = server.address().port;
-    console.log('[Storage-Upgrade] Previous build (' + prevCacheName + ') on http://127.0.0.1:' + port);
+    console.log('[v39->v40] Previous build (' + prevCacheName + ') on http://127.0.0.1:' + port);
   });
 
   test.afterAll(async () => {
@@ -411,9 +399,9 @@ test.describe('Storage port upgrade (v38 inline storage -> v39 src/data modules)
     }
   });
 
-  test('upgrades v38 -> v39, loads the port, keeps learner data, reloads cleanly and starts offline', async ({ browser }) => {
+  test('upgrades v39 -> v40 in one reload with 0 console errors and offline start', async ({ browser }) => {
+    test.setTimeout(120000);
     const rootDir = path.resolve(__dirname, '..');
-    const prevCacheName = activeCacheName.replace(/-v(\d+)$/, (_m, n) => '-v' + (Number(n) - 1));
     const prevV = prevCacheName.replace(/^.*-v/, '');
     const activeV = activeCacheName.replace(/^.*-v/, '');
     const context = await browser.newContext({ serviceWorkers: 'allow' });
@@ -433,15 +421,15 @@ test.describe('Storage port upgrade (v38 inline storage -> v39 src/data modules)
         return !!reg && !!navigator.serviceWorker.controller;
       }, { timeout: 20000 });
 
-      // Previous build: v38 cache has src/core, has no src/data, and the
-      // inlined registry still powers the app.
+      // v39 cache carries the storage port modules at the v39 URL version.
       const prevKeys = await page.evaluate(async (cacheName) => {
         const cache = await caches.open(cacheName);
         return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
       }, prevCacheName);
-      expect(prevKeys.length).toBeGreaterThan(0);
+      expect(prevKeys.length, 'v39 cache must be populated').toBeGreaterThan(0);
       expect(prevKeys).toContain('/src/core/dates.js?v=' + prevV);
-      expect(prevKeys.some((u) => u.startsWith('/src/data/'))).toBe(false);
+      expect(prevKeys).toContain('/src/data/keys.js?v=' + prevV);
+      expect(prevKeys).toContain('/src/data/storage-port.js?v=' + prevV);
       expect(await page.evaluate(() => typeof window.appStorage)).toBe('object');
 
       // A realistic learner profile exists before the upgrade.
@@ -468,8 +456,9 @@ test.describe('Storage port upgrade (v38 inline storage -> v39 src/data modules)
         { timeout: 20000 }
       );
 
-      // One reload under the v39 controller: modules come from the new cache.
+      // Exactly one reload under the v40 controller.
       await page.reload({ waitUntil: 'networkidle' });
+
       const types = await page.evaluate(() => ({
         registry: window.STORAGE_KEY_REGISTRY ? window.STORAGE_KEY_REGISTRY.length : -1,
         appStorageGet: typeof window.appStorage.get,
@@ -494,9 +483,12 @@ test.describe('Storage port upgrade (v38 inline storage -> v39 src/data modules)
       for (const file of ['keys', 'storage-port']) {
         expect(
           activeKeys,
-          'v39 cache must precache src/data/' + file + '.js'
+          'v40 cache must precache src/data/' + file + '.js at v40'
         ).toContain('/src/data/' + file + '.js?v=' + activeV);
       }
+      // L-3: the HTML entry is the normalized origin + pathname key, only once.
+      const htmlKeys = activeKeys.filter((u) => u === '/' || u.startsWith('/?'));
+      expect(htmlKeys).toEqual(['/']);
 
       // Learner data survived the upgrade and still loads.
       const data = await page.evaluate(() => ({
@@ -511,7 +503,7 @@ test.describe('Storage port upgrade (v38 inline storage -> v39 src/data modules)
       expect(data.schema).toBe('2');
       expect(consoleErrors, 'no console errors during upgrade/reload').toEqual([]);
 
-      // Offline start from the v39 cache: shell, data and both storage modules.
+      // Offline start from the v40 cache: shell, data and both storage modules.
       await context.setOffline(true);
       await page.reload({ waitUntil: 'networkidle' });
       await expect(page.locator('#app')).toBeVisible();
@@ -527,6 +519,82 @@ test.describe('Storage port upgrade (v38 inline storage -> v39 src/data modules)
       ).toBe(true);
     } finally {
       await context.setOffline(false).catch(() => {});
+      await context.close();
+    }
+  });
+});
+
+
+/**
+ * Security hardening 2 / L-3: navigation query strings must not multiply HTML
+ * cache entries. Fifty navigations with different query strings may store only
+ * the single normalized origin + pathname key.
+ */
+test.describe('HTML navigation cache-key normalization (L-3)', () => {
+  let server = null;
+  let port = 0;
+  let cacheName = '';
+
+  test.beforeAll(async () => {
+    const rootDir = path.resolve(__dirname, '..');
+    buildSite();
+    const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+    const mCache = swCode.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+    if (!mCache) throw new Error('Could not parse CACHE_NAME from sw.js');
+    cacheName = mCache[1];
+    server = createStaticServer(path.join(rootDir, 'site'));
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  });
+
+  test.afterAll(async () => {
+    if (server) await new Promise((resolve) => server.close(resolve));
+  });
+
+  test('50 navigations with different query strings create ONE HTML cache entry', async ({ browser }) => {
+    test.setTimeout(300000);
+    const context = await browser.newContext({ serviceWorkers: 'allow' });
+    const page = await context.newPage();
+    const consoleErrors = [];
+    page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+    page.on('pageerror', (err) => consoleErrors.push('pageerror: ' + err.message));
+
+    try {
+      const base = 'http://127.0.0.1:' + port + '/';
+      await page.goto(base, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(async () => {
+        if (!navigator.serviceWorker) return false;
+        const reg = await navigator.serviceWorker.ready;
+        return !!reg && !!navigator.serviceWorker.controller;
+      }, { timeout: 20000 });
+
+      for (let i = 0; i < 50; i += 1) {
+        await page.goto(base + '?nav=' + i + '&utm_source=csp-test', { waitUntil: 'domcontentloaded' });
+      }
+      // Allow the last navigation's waitUntil cache write to settle.
+      await page.waitForTimeout(750);
+
+      const summary = await page.evaluate(async (name) => {
+        const cache = await caches.open(name);
+        const keys = (await cache.keys()).map((r) => ({
+          href: r.url,
+          pathname: new URL(r.url).pathname,
+          search: new URL(r.url).search
+        }));
+        return {
+          total: keys.length,
+          rootEntries: keys.filter((k) => k.pathname === '/'),
+          queryHtmlEntries: keys.filter((k) => k.pathname === '/' && k.search),
+          navLeftovers: keys.filter((k) => k.href.includes('nav='))
+        };
+      }, cacheName);
+
+      expect(summary.rootEntries, 'one normalized HTML entry only: ' + JSON.stringify(summary.rootEntries)).toHaveLength(1);
+      expect(summary.rootEntries[0].href).toBe(base);
+      expect(summary.queryHtmlEntries).toHaveLength(0);
+      expect(summary.navLeftovers).toHaveLength(0);
+      expect(consoleErrors, 'no console errors during 50 navigations').toEqual([]);
+    } finally {
       await context.close();
     }
   });
