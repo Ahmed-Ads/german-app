@@ -154,12 +154,21 @@ describe('Cloudflare Pages headers and report-only CSP', () => {
     expect(scriptSrc, 'missing script-src').toBeDefined();
 
     const scriptSet = setOf(scriptSrc);
-    const expectedSet = new Set(["'self'", ...expectedHashes]);
+    // Firebase Auth loads gapi from apis.google.com: allowed by exact path only (never the whole host).
+    const googleScripts = [
+      'https://apis.google.com/js/api.js',
+      'https://apis.google.com/_/scs/abc-static/_/js/'
+    ];
+    const expectedSet = new Set(["'self'", ...expectedHashes, ...googleScripts]);
     expect(scriptSet).toEqual(expectedSet);
 
     expect(scriptSrc).not.toContain("'unsafe-inline'");
     expect(scriptSrc).not.toContain("'unsafe-eval'");
     expect(scriptSrc).not.toContain("'strict-dynamic'");
+    // No host-wide or wildcard script sources.
+    expect(scriptSrc).not.toContain('https://apis.google.com');
+    expect(scriptSrc.some((token) => token.includes('*'))).toBe(false);
+    expect(scriptSrc.filter((token) => token.startsWith('https://') && !googleScripts.includes(token))).toEqual([]);
   });
 
   it('uses the documented directives and the exact Firebase/Google origins', () => {
