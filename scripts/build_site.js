@@ -104,6 +104,15 @@ function resolveAuthDomain(configCode) {
   return match[1];
 }
 
+// Firebase Auth (popup/iframe flows) loads Google's gapi loader and one follow-up script from
+// apis.google.com. They are allowed by exact file / path prefix, never by the whole host, because
+// apis.google.com also serves endpoints that have been abused to bypass CSP allow-lists.
+// Observed violations (report-only): /js/api.js and /_/scs/abc-static/_/js/k=gapi...
+const GOOGLE_API_SCRIPT_SOURCES = [
+  'https://apis.google.com/js/api.js',
+  'https://apis.google.com/_/scs/abc-static/_/js/'
+];
+
 function buildContentSecurityPolicy(inlineScriptHashes, authDomain) {
   if (!Array.isArray(inlineScriptHashes) || inlineScriptHashes.length !== 2) {
     throw new Error(
@@ -114,7 +123,7 @@ function buildContentSecurityPolicy(inlineScriptHashes, authDomain) {
   const firebaseOrigin = 'https://' + authDomain;
   return [
     "default-src 'self'",
-    "script-src 'self' " + inlineScriptHashes.join(' '),
+    "script-src 'self' " + inlineScriptHashes.join(' ') + ' ' + GOOGLE_API_SCRIPT_SOURCES.join(' '),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
@@ -290,5 +299,6 @@ module.exports = {
   extractInlineScriptHashes,
   resolveAuthDomain,
   buildContentSecurityPolicy,
-  injectCspIntoHeaders
+  injectCspIntoHeaders,
+  GOOGLE_API_SCRIPT_SOURCES
 };
