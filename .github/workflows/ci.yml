@@ -49,13 +49,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: 0a. Supply-chain: verify vendored Firebase bundle SHA-256
+      - name: "0a. Supply-chain: verify vendored Firebase bundle SHA-256"
         # Reuses the existing integrity test: recomputes
         # vendor/firebase-sync.bundle.js SHA-256 and compares it with
         # vendor/bundle_meta.json (bundleHash).
         run: npx vitest run tests/sync_bundle.test.js
 
-      - name: 0b. Supply-chain: npm audit (non-blocking)
+      - name: "0b. Supply-chain: npm audit (non-blocking)"
         # Advisory only. A new high/critical advisory must not block unrelated
         # pull requests; Dependabot and the owner triage it.
         if: matrix.node == '22'
