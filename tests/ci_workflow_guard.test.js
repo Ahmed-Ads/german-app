@@ -178,6 +178,41 @@ function parseList(block, key, indent) {
   return items;
 }
 
+/**
+ * Line-based check for the single most common way a workflow becomes invalid
+ * YAML: an UNQUOTED plain value that contains ": " (for example
+ * `- name: 0a. Supply-chain: verify ...`). GitHub rejects the whole file
+ * ("mapping values are not allowed here") and no job starts, which shows up as
+ * the ABSENCE of checks rather than a red check. Block scalars (| and >) are
+ * skipped; quoted, flow, anchor and tag values are not inspected.
+ */
+function plainScalarProblems(wf) {
+  const problems = [];
+  let skipIndent = -1;
+  wf.lines.forEach((line, index) => {
+    if (isSkippable(line)) return;
+    const indent = indentOf(line);
+    if (skipIndent >= 0) {
+      if (indent > skipIndent) return;
+      skipIndent = -1;
+    }
+    const m = line.match(/^(\s*)(-\s+)?([A-Za-z0-9_.-]+):(?:\s+(.*))?$/);
+    if (!m) return;
+    const keyIndent = m[1].length + (m[2] ? m[2].length : 0);
+    const raw = (m[4] || "").trim();
+    if (/^[|>][-+0-9]*\s*(?:#.*)?$/.test(raw)) {
+      skipIndent = keyIndent;
+      return;
+    }
+    if (!raw || /^["'\[{&*!%@`]/.test(raw)) return;
+    const value = raw.replace(/\s+#.*$/, "");
+    if (/:(?:\s|$)/.test(value)) {
+      problems.push(wf.name + ":" + (index + 1) + " unquoted ': ' in a plain value -> " + line.trim());
+    }
+  });
+  return problems;
+}
+
 const workflows = readWorkflows();
 
 describe(".github/workflows supply-chain guard (M-5)", () => {
@@ -395,6 +430,42 @@ describe(".github/workflows supply-chain guard (M-5)", () => {
     expect(text).toContain('- "minor"');
     expect(text).toContain('- "patch"');
     expect(text, "Dependabot must not auto-merge").not.toMatch(/^\s*(?:auto-merge|automerge):/m);
+  });
+
+  it("keeps every workflow line valid YAML: no unquoted ': ' inside plain values", () => {
+    const problems = [];
+    for (const wf of workflows) problems.push(...plainScalarProblems(wf));
+    expect(problems, "quote these values with double quotes:\n" + problems.join("\n")).toEqual([]);
+  });
+
+  it("the plain-value check really catches the December 2026 workflow failure (self-test)", () => {
+    const bad = {
+      name: "bad.yml",
+      lines: [
+        "jobs:",
+        "  a:",
+        "    steps:",
+        "      - name: 0a. Supply-chain: verify vendored bundle",
+        "        run: echo ok"
+      ]
+    };
+    expect(plainScalarProblems(bad)).toHaveLength(1);
+
+    const good = {
+      name: "good.yml",
+      lines: [
+        "jobs:",
+        "  a:",
+        "    steps:",
+        '      - name: "0a. Supply-chain: verify vendored bundle"',
+        "        run: |",
+        "          echo 'a: b'",
+        "          echo ok",
+        "      - name: plain name without a colon-space # trailing: comment is fine",
+        "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7"
+      ]
+    };
+    expect(plainScalarProblems(good)).toEqual([]);
   });
 
 });
