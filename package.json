@@ -26,5 +26,10 @@
     "lighthouse": "13.8.0",
     "playwright": "1.66.0",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "vite": {
+      "esbuild": "$esbuild"
+    }
   }
 }
