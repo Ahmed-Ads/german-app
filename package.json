@@ -24,6 +24,6 @@
     "firebase": "^12.19.0",
     "lighthouse": "13.8.0",
     "playwright": "1.66.0",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
