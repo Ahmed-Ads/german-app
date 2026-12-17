@@ -17,7 +17,7 @@
  *     "sessions": 2000,
  *     "hashAlgo": "sha256",          // hex, truncated to "hashChars"
  *     "hashChars": 16,
- *     "startDate": "2026-01-15",     // fixed local-noon clock, advanced by D|n
+ *     "startDate": "2026-01-15",     // fixed UTC clock 2026-01-15T10:00:00.000Z, advanced by D|n
  *     "checkpointNote": "...",       // where pool hashes are taken
  *     "traces": [
  *       {
@@ -84,6 +84,13 @@
  *                            loadProgress/loadStats/loadStarred/loadSrs, reseed
  *                            Math.random from (seed + 0x9e3779b9 * reloadCount).
  *
+ * HERMETIC CLOCK
+ *   The sandbox clock is pinned to the absolute UTC instant 2026-01-15T10:00:00.000Z
+ *   (the instant the v1 fixture was originally generated with). The sandbox Date
+ *   is timezone-independent: its local getters/setters and timezone-less string
+ *   parsing behave as UTC. The trace therefore does not depend on the host TZ or
+ *   on the Node version.
+ *
  * TARGETED SCENARIOS (appended after the random steps)
  *   Session index modulo rules add short deterministic sequences so rare
  *   branches are covered well beyond chance:
@@ -99,6 +106,12 @@
  *
  * USAGE
  *   node tools/gen_engine_traces.js [outputPath]
+ *   node tools/gen_engine_traces.js --explain <session> <step> [--now <ISO>]
+ *
+ *   --explain decodes the replayed state at one step to readable JSON and shows
+ *   the golden hash, the replayed hash and (when they differ) a field-level diff
+ *   against the legacy host-local-noon clock, which is what leaked the host
+ *   timezone into the old harness. --now overrides the pinned clock instant.
  */
 
 'use strict';
@@ -133,10 +146,82 @@ function pickFrom(rng, arr) {
   return arr[pickInt(rng, arr.length)];
 }
 
+function parseArgs(argv) {
+  const opts = { outPath: DEFAULT_OUT, explain: null, nowMs: null };
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--explain') {
+      opts.explain = { session: Number(argv[++i]), step: Number(argv[++i]) };
+    } else if (arg === '--now') {
+      const value = argv[++i];
+      const ms = Date.parse(value);
+      if (!Number.isFinite(ms)) {
+        throw new Error('--now needs an ISO-8601 timestamp with a zone (for example 2026-01-15T10:00:00.000Z), got ' + value);
+      }
+      opts.nowMs = ms;
+    } else {
+      rest.push(arg);
+    }
+  }
+  if (rest.length > 0) opts.outPath = path.resolve(rest[0]);
+  return opts;
+}
+
+async function explain(H, opts) {
+  const fixture = JSON.parse(fs.readFileSync(opts.outPath, 'utf8'));
+  const { session, step } = opts.explain;
+  if (!Number.isInteger(session) || session < 0 || session >= fixture.traces.length) {
+    throw new Error('--explain session must be an integer in [0, ' + (fixture.traces.length - 1) + ']');
+  }
+  const trace = fixture.traces[session];
+  if (!Number.isInteger(step) || step < 0 || step >= trace.ops.length) {
+    throw new Error('--explain step must be an integer in [0, ' + (trace.ops.length - 1) + ']');
+  }
+  const startNowMs = opts.nowMs === null ? H.DEFAULT_NOW_MS : opts.nowMs;
+  const replayed = await H.replaySession({
+    seed: trace.seed,
+    ops: trace.ops,
+    startNowMs,
+    captureStates: true
+  });
+  const actual = replayed.stateHashes[step];
+  const golden = trace.state[step];
+  const out = {
+    session,
+    seed: trace.seed,
+    step,
+    op: trace.ops[step],
+    startNowMs,
+    startIso: new Date(startNowMs).toISOString(),
+    golden,
+    actual,
+    match: golden === actual,
+    state: replayed.states[step]
+  };
+  if (!out.match) {
+    const legacyMs = new Date(2026, 0, 15, 12, 0, 0).getTime();
+    if (legacyMs !== startNowMs) {
+      const legacy = await H.replaySession({
+        seed: trace.seed,
+        ops: trace.ops,
+        startNowMs: legacyMs,
+        captureStates: true
+      });
+      out.legacyStartIso = new Date(legacyMs).toISOString();
+      out.legacyActual = legacy.stateHashes[step];
+      out.diffHermeticVsLegacy = H.diffStateObjects(replayed.states[step], legacy.states[step]);
+    }
+  }
+  process.stdout.write(JSON.stringify(out, null, 2) + '\n');
+}
+
 function main() {
-  const outPath = process.argv[2] ? path.resolve(process.argv[2]) : DEFAULT_OUT;
+  const opts = parseArgs(process.argv.slice(2));
   return Promise.resolve().then(async () => {
     const H = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'engine-harness.js')).href);
+    if (opts.explain) return explain(H, opts);
+    const outPath = opts.outPath;
 
     // Read real category metadata once (ids, word counts, article/plural modes).
     const metaEnv = H.createEnv({ seed: 1 });

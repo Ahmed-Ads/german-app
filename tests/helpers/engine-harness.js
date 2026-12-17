@@ -8,7 +8,11 @@
  * injects deterministic fakes:
  *   - appStorage / window.storage backed by an in-memory Map (same string values
  *     as the real storage port, no browser needed),
- *   - a fixed local clock (noon on 2026-01-15, advanced by D|n operations),
+ *   - a fixed UTC clock pinned to the absolute instant 2026-01-15T10:00:00.000Z
+ *     (the instant the original fixture was generated with), advanced by D|n
+ *     operations; the sandbox Date is timezone-independent (its local getters,
+ *     setters and timezone-less string parsing behave as UTC), so the trace is
+ *     identical on every host timezone,
  *   - a seeded Math.random (mulberry32),
  *   - the REAL data/categories.js, src/core/dates.js, src/core/srs-pure.js,
  *     src/core/text.js and src/data/keys.js,
@@ -35,7 +39,12 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const INDEX_PATH = path.join(ROOT, 'index.html');
 const DATA_PATH = path.join(ROOT, 'data', 'categories.js');
 
-export const DEFAULT_NOW_MS = new Date(2026, 0, 15, 12, 0, 0).getTime();
+/* Absolute UTC instant, deliberately NOT built from a local Date constructor:
+   `new Date(2026, 0, 15, 12, 0, 0)` resolves against the host timezone and made
+   the fixture generation host-dependent. 10:00Z is the instant the v1 fixture
+   was generated with (it was local noon on the generating host); pinning it
+   keeps the golden hashes valid while making every replay host-independent. */
+export const DEFAULT_NOW_MS = Date.UTC(2026, 0, 15, 10, 0, 0);
 export const HASH_CHARS = 16;
 /* Pool/queue checkpoints are taken at the middle step and the last step of each session. */
 
@@ -239,12 +248,54 @@ export function createEnv(options = {}) {
   // 5. Deterministic clock and RNG inside the context.
   runCached('engine:fakes', `(function(){
     const RealDate = Date;
-    class FakeDate extends RealDate {
-      constructor(...args){
-        if(args.length === 0) super(__clock.now);
-        else super(...args);
+    const HAS_ZONE = /(?:[zZ]|[+-]\\d{2}:?\\d{2})$/;
+    function parseUtc(value){
+      // A timezone-less ISO string must not be parsed against the host zone.
+      if (typeof value === 'string' && !HAS_ZONE.test(value)) {
+        return RealDate.parse(value + 'Z');
       }
+      return RealDate.parse(value);
+    }
+    function argsToMs(args){
+      if (args.length === 0) return __clock.now;
+      if (args.length === 1) {
+        const v = args[0];
+        if (typeof v === 'string') return parseUtc(v);
+        if (v instanceof RealDate) return v.getTime();
+        return new RealDate(v).getTime();
+      }
+      return RealDate.UTC(
+        args[0], args[1] === undefined ? 0 : args[1], args[2] === undefined ? 1 : args[2],
+        args[3] === undefined ? 0 : args[3], args[4] === undefined ? 0 : args[4],
+        args[5] === undefined ? 0 : args[5], args[6] === undefined ? 0 : args[6]
+      );
+    }
+    class FakeDate extends RealDate {
+      constructor(...args){ super(argsToMs(args)); }
       static now(){ return __clock.now; }
+      static parse(value){ return parseUtc(value); }
+      getFullYear(){ return this.getUTCFullYear(); }
+      getMonth(){ return this.getUTCMonth(); }
+      getDate(){ return this.getUTCDate(); }
+      getDay(){ return this.getUTCDay(); }
+      getHours(){ return this.getUTCHours(); }
+      getMinutes(){ return this.getUTCMinutes(); }
+      getSeconds(){ return this.getUTCSeconds(); }
+      getMilliseconds(){ return this.getUTCMilliseconds(); }
+      getTimezoneOffset(){ return 0; }
+      setFullYear(...a){ return this.setUTCFullYear(...a); }
+      setMonth(...a){ return this.setUTCMonth(...a); }
+      setDate(...a){ return this.setUTCDate(...a); }
+      setHours(...a){ return this.setUTCHours(...a); }
+      setMinutes(...a){ return this.setUTCMinutes(...a); }
+      setSeconds(...a){ return this.setUTCSeconds(...a); }
+      setMilliseconds(...a){ return this.setUTCMilliseconds(...a); }
+      toString(){ return this.toISOString(); }
+      toDateString(){ return this.toISOString().slice(0, 10); }
+      toTimeString(){ return this.toISOString().slice(11); }
+      toLocaleString(...a){ return this.toISOString(); }
+      toLocaleDateString(...a){ return this.toISOString().slice(0, 10); }
+      toLocaleTimeString(...a){ return this.toISOString().slice(11); }
     }
     globalThis.Date = FakeDate;
     Math.random = __rng;
@@ -369,6 +420,28 @@ export function stateSnapshot(env) {
 
 export function hashState(env) {
   return shortHash(stableStringify(stateSnapshot(env)));
+}
+
+/**
+ * Field-level diff between two decoded state snapshots. Returns leaf paths whose
+ * values differ, in stable order. Used by the failure diagnostics and the
+ * generator's --explain mode; hashes alone cannot be inverted.
+ */
+export function diffStateObjects(a, b, prefix = '') {
+  const out = [];
+  if (a === b) return out;
+  const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+  const ta = typeOf(a);
+  const tb = typeOf(b);
+  if (ta !== tb || (ta !== 'object' && ta !== 'array')) {
+    out.push({ path: prefix || '(root)', a, b });
+    return out;
+  }
+  const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+  for (const key of Array.from(keys).sort()) {
+    out.push(...diffStateObjects(a ? a[key] : undefined, b ? b[key] : undefined, prefix ? prefix + '.' + key : key));
+  }
+  return out;
 }
 
 /** Outputs of the read-only pool / builder functions at a checkpoint. */
@@ -581,11 +654,12 @@ export function applyOp(env, op, sessionState) {
  * create a brand new sandbox over the same in-memory storage backend and load
  * progress/stats/starred/srs through the production loaders.
  */
-export async function replaySession({ seed, ops, mutation = null, startNowMs = DEFAULT_NOW_MS }) {
+export async function replaySession({ seed, ops, mutation = null, startNowMs = DEFAULT_NOW_MS, captureStates = false }) {
   const backend = new Map();
   let env = createEnv({ backend, seed, nowMs: startNowMs, mutation });
   const sessionState = { lastPick: new Map(), mastered: new Map() };
   const stateHashes = [];
+  const states = captureStates ? [] : null;
   const poolHashes = {};
   let reloadCount = 0;
 
@@ -605,6 +679,7 @@ export async function replaySession({ seed, ops, mutation = null, startNowMs = D
     }
     if (isCheckpoint(i, ops.length)) poolHashes[i] = hashPools(env);
     stateHashes.push(hashState(env));
+    if (captureStates) states.push(stateSnapshot(env));
   }
-  return { stateHashes, poolHashes };
+  return { stateHashes, poolHashes, states };
 }

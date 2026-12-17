@@ -18,6 +18,8 @@ import { fileURLToPath } from 'url';
 import { describe, it, expect } from 'vitest';
 import {
   replaySession,
+  diffStateObjects,
+  DEFAULT_NOW_MS,
   HASH_CHARS
 } from './helpers/engine-harness.js';
 
@@ -56,6 +58,71 @@ function compareReplay(trace, replayed) {
     }
   }
   return mismatches;
+}
+
+const MAX_REPORTED_SESSIONS = 20;
+
+/** Full (uncapped) diff between a golden trace and a replay. */
+function diffReplay(trace, replayed) {
+  const stateSteps = [];
+  const poolSteps = [];
+  let lengthMismatch = null;
+  if (replayed.stateHashes.length !== trace.state.length) {
+    lengthMismatch = { actual: replayed.stateHashes.length, golden: trace.state.length };
+  } else {
+    for (let i = 0; i < trace.state.length; i++) {
+      if (replayed.stateHashes[i] !== trace.state[i]) stateSteps.push(i);
+    }
+  }
+  const goldenPoolKeys = Object.keys(trace.pools).map(Number).sort((a, b) => a - b);
+  const replayedPoolKeys = Object.keys(replayed.poolHashes).map(Number).sort((a, b) => a - b);
+  if (goldenPoolKeys.join(',') !== replayedPoolKeys.join(',')) {
+    poolSteps.push('indices ' + replayedPoolKeys.join(',') + ' != ' + goldenPoolKeys.join(','));
+  } else {
+    for (const idx of goldenPoolKeys) {
+      if (replayed.poolHashes[idx] !== trace.pools[idx]) poolSteps.push(idx);
+    }
+  }
+  return { stateSteps, poolSteps, lengthMismatch };
+}
+
+/**
+ * Decoded diagnostics for the first failing session. The golden fixture stores
+ * one-way hashes, so the "old" side is shown as its hash; the "new" side is
+ * decoded to readable JSON. When the legacy host-local-noon clock differs from
+ * the hermetic pinned clock, a field-level diff against that legacy clock is
+ * added because that was the historical source of host-timezone leakage.
+ */
+async function firstFailureDiagnostics(first) {
+  const lines = [];
+  const { index, trace, diff } = first;
+  const step = diff.stateSteps.length ? diff.stateSteps[0] : null;
+  const pool = diff.poolSteps.length ? diff.poolSteps[0] : null;
+  lines.push('First failure: session #' + index + ' (seed ' + trace.seed + ')' +
+    (step === null ? '' : ', first state step ' + step + ' (' + trace.ops[step] + ')') +
+    (pool === null ? '' : ', first pool checkpoint ' + pool));
+  if (diff.lengthMismatch) {
+    lines.push('  state hash count: replayed ' + diff.lengthMismatch.actual + ' != golden ' + diff.lengthMismatch.golden);
+  }
+  if (step === null) return lines;
+  const captured = await replaySession({ seed: trace.seed, ops: trace.ops, captureStates: true });
+  const newState = captured.states[step];
+  lines.push('  golden (old) hash: ' + trace.state[step]);
+  lines.push('  replayed (new) hash: ' + captured.stateHashes[step]);
+  lines.push('  decoded replayed (new) state:');
+  lines.push(JSON.stringify(newState, null, 2));
+  const legacyNowMs = new Date(2026, 0, 15, 12, 0, 0).getTime();
+  if (legacyNowMs !== DEFAULT_NOW_MS) {
+    const legacy = await replaySession({ seed: trace.seed, ops: trace.ops, startNowMs: legacyNowMs, captureStates: true });
+    const fieldDiff = diffStateObjects(newState, legacy.states[step]);
+    if (fieldDiff.length > 0) {
+      lines.push('  decoded diff vs legacy host-local-noon clock (' + new Date(legacyNowMs).toISOString() + '):');
+      for (const entry of fieldDiff.slice(0, 20)) {
+        lines.push('    ' + entry.path + ': new=' + JSON.stringify(entry.a) + ' legacy=' + JSON.stringify(entry.b));
+      }
+    }
+  }
+  return lines;
 }
 
 async function countMismatchedSessions(traces, mutation) {
@@ -170,19 +237,54 @@ describe('engine characterization replay (golden traces)', () => {
   it('replays 2,000 seeded learner sessions and matches every state and pool hash', async () => {
     let stepsChecked = 0;
     let poolsChecked = 0;
-    const failures = [];
+    let failingSessions = 0;
+    let failingSteps = 0;
+    let failingPools = 0;
+    const perSession = [];
+    let firstFailure = null;
+
     for (let t = 0; t < fixture.traces.length; t++) {
       const trace = fixture.traces[t];
       const replayed = await replaySession({ seed: trace.seed, ops: trace.ops });
-      const mismatches = compareReplay(trace, replayed);
-      if (mismatches.length > 0) {
-        failures.push('session #' + t + ' (seed ' + trace.seed + '): ' + mismatches.join('; '));
-        if (failures.length >= 5) break;
-      }
       stepsChecked += trace.state.length;
       poolsChecked += Object.keys(trace.pools).length;
+      const diff = diffReplay(trace, replayed);
+      if (diff.lengthMismatch || diff.stateSteps.length > 0 || diff.poolSteps.length > 0) {
+        failingSessions++;
+        failingSteps += diff.stateSteps.length;
+        failingPools += diff.poolSteps.length;
+        if (perSession.length < MAX_REPORTED_SESSIONS) {
+          perSession.push({
+            index: t,
+            seed: trace.seed,
+            firstStep: diff.stateSteps.length ? diff.stateSteps[0] : null,
+            op: diff.stateSteps.length ? trace.ops[diff.stateSteps[0]] : null,
+            stateDiffs: diff.stateSteps.length,
+            poolDiffs: diff.poolSteps.length
+          });
+        }
+        if (firstFailure === null) firstFailure = { index: t, trace, diff };
+      }
     }
-    expect(failures, failures.join('\n')).toEqual([]);
+
+    if (failingSessions > 0) {
+      const lines = [
+        'Engine replay mismatch: ' + failingSessions + '/' + fixture.traces.length + ' sessions, ' +
+          failingSteps + '/' + stepsChecked + ' state steps, ' +
+          failingPools + '/' + poolsChecked + ' pool checkpoints.',
+        'First differing step per session (showing up to ' + MAX_REPORTED_SESSIONS + ' of ' + failingSessions + '):'
+      ];
+      for (const item of perSession) {
+        lines.push('  #' + item.index + ' seed ' + item.seed + ': ' +
+          (item.firstStep === null ? 'no state diff' : 'step ' + item.firstStep + ' (' + item.op + ')') +
+          '; ' + item.stateDiffs + ' state, ' + item.poolDiffs + ' pool diffs');
+      }
+      if (failingSessions > perSession.length) {
+        lines.push('  ... ' + (failingSessions - perSession.length) + ' more failing sessions not listed');
+      }
+      lines.push(...await firstFailureDiagnostics(firstFailure));
+      expect(failingSessions, lines.join('\n')).toBe(0);
+    }
     expect(stepsChecked).toBeGreaterThan(15000);
     expect(poolsChecked).toBeGreaterThan(3000);
   }, 300000);
