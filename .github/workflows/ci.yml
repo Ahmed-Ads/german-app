@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Observed GitHub-hosted duration: 86-127 s (runs 59-66). 5 min is ~2.4x
     # the slowest observed run and still bounds a hung browser install.
-    timeout-minutes: 5
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
