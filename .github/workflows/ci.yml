@@ -83,7 +83,18 @@ jobs:
       - name: Start Cloudflare Pages emulator server serving site/
         run: |
           node scripts/serve_pages_emulator.js &
-          sleep 2
+          ready=0
+          for attempt in $(seq 1 50); do
+            if curl --fail --silent --max-time 2 --output /dev/null http://127.0.0.1:8000/; then
+              ready=1
+              break
+            fi
+            sleep 0.2
+          done
+          if [ "$ready" != "1" ]; then
+            echo "Cloudflare Pages emulator did not become ready on http://127.0.0.1:8000/" >&2
+            exit 1
+          fi
 
       - name: 6. Playwright Browser Tests (Offline SW, Upgrade, 360px Viewport, Cloudflare Routing)
         # Note: Playwright on Ubuntu is the only automated browser check executed on GitHub Actions CI.
