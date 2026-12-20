@@ -70,11 +70,14 @@ test.describe('PWA Offline & Service Worker Verification', () => {
     expect(response.status()).toBe(200);
 
     // Wait for Service Worker registration and active controller
-    await page.waitForFunction(async () => {
-      if (!('serviceWorker' in navigator)) return false;
-      const reg = await navigator.serviceWorker.ready;
-      return !!reg && !!navigator.serviceWorker.controller;
-    }, { timeout: 15000 });
+    await page.waitForFunction(
+      () => {
+        const controller = navigator.serviceWorker && navigator.serviceWorker.controller;
+        return !!(controller && controller.state === 'activated');
+      },
+      null,
+      { timeout: 15000 }
+    );
 
     // Verify Cache Storage contents
     const cacheVerified = await page.evaluate(async () => {
