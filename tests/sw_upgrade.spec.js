@@ -92,6 +92,92 @@ function createStaticServer(servedDir) {
   });
 }
 
+async function waitForActivatedServiceWorker(page, timeout = 20000) {
+  await page.waitForFunction(
+    () => {
+      const controller = navigator.serviceWorker && navigator.serviceWorker.controller;
+      return !!(controller && controller.state === 'activated');
+    },
+    null,
+    { timeout }
+  );
+}
+
+async function armControllerChange(page, flagName) {
+  await page.evaluate((flag) => {
+    window[flag] = false;
+    if (!navigator.serviceWorker) return;
+    navigator.serviceWorker.addEventListener(
+      'controllerchange',
+      () => {
+        window[flag] = true;
+      },
+      { once: true }
+    );
+  }, flagName);
+}
+
+async function triggerServiceWorkerUpdate(page, timeout = 20000) {
+  const outcome = await page.evaluate(async (timeoutMs) => {
+    if (!('serviceWorker' in navigator)) return 'serviceWorker is not supported';
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return 'no service worker registration';
+    let timer = null;
+    try {
+      const result = await Promise.race([
+        reg.update().then(
+          () => ({ ok: true }),
+          (err) => ({ ok: false, reason: 'update() rejected: ' + (err && err.message ? err.message : String(err)) })
+        ),
+        new Promise((resolve) => {
+          timer = setTimeout(
+            () => resolve({ ok: false, reason: 'update() did not settle within ' + timeoutMs + 'ms' }),
+            timeoutMs
+          );
+        })
+      ]);
+      return result.ok ? 'ok' : result.reason;
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }, timeout);
+  if (outcome !== 'ok') {
+    throw new Error('Service worker update check failed: ' + outcome);
+  }
+}
+
+async function waitForSwUpgradeComplete(page, { active, previous, flag, timeout = 30000 }) {
+  await expect.poll(
+    async () =>
+      page.evaluate(
+        async ({ activeName, previousName, flagName }) => {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const controller = navigator.serviceWorker ? navigator.serviceWorker.controller : null;
+          const keys = await caches.keys();
+          return {
+            controllerChanged: window[flagName] === true,
+            controllerState: controller ? controller.state : null,
+            activeState: reg && reg.active ? reg.active.state : null,
+            hasActiveCache: keys.includes(activeName),
+            hasPreviousCache: keys.includes(previousName)
+          };
+        },
+        { activeName: active, previousName: previous, flagName: flag }
+      ),
+    {
+      timeout,
+      intervals: [50, 100, 250, 500],
+      message: `waiting for ${active} to activate, claim clients and purge ${previous}`
+    }
+  ).toEqual({
+    controllerChanged: true,
+    controllerState: 'activated',
+    activeState: 'activated',
+    hasActiveCache: true,
+    hasPreviousCache: false
+  });
+}
+
 test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current build)', () => {
   let server = null;
   let port = 0;
@@ -101,13 +187,9 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
     // 1. Create temporary fixture directory for the served site
     fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-sw-upgrade-'));
 
-    // 2. Build the current production distribution in site/
-    const rootDir = path.resolve(__dirname, '..');
-    const siteDir = path.join(rootDir, 'site');
-    buildSite();
-
-    // 3. Populate fixture directory with full site contents so index.html has all required scripts
-    copyRecursiveSync(siteDir, fixtureDir);
+    // 2. Build the current production distribution directly into the private fixture directory.
+    // Never rebuild the shared site/ directory: other Playwright workers read it concurrently.
+    buildSite(fixtureDir);
 
     // 3. Load committed OLD sw.js with CACHE_NAME v3 from fixtures
     const oldSwPath = path.join(__dirname, 'fixtures', 'sw_upgrade', 'old_sw.js');
@@ -157,14 +239,10 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
     const subPath = (process.env.SUB_PATH || '').replace(/\/$/, '');
     const appUrl = subPath ? `http://127.0.0.1:${port}${subPath}/` : `http://127.0.0.1:${port}/`;
     console.log(`[Phase 1] Loading legacy v3 build from ${appUrl}...`);
-    await page.goto(appUrl, { waitUntil: 'networkidle' });
+    await page.goto(appUrl, { waitUntil: 'networkidle', timeout: 30000 });
 
     // Wait for the initial SW (v3) to activate and take control
-    await page.waitForFunction(async () => {
-      if (!navigator.serviceWorker) return false;
-      const reg = await navigator.serviceWorker.ready;
-      return !!reg && !!navigator.serviceWorker.controller;
-    }, { timeout: 15000 });
+    await waitForActivatedServiceWorker(page, 15000);
 
     const rootDir = path.resolve(__dirname, '..');
     const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
@@ -180,11 +258,15 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
     expect(initialCaches).toContain('deutsch-lernen-v3');
     expect(initialCaches).not.toContain(activeCacheName);
 
-    // Phase 2: In-place build swap with current repo build by copying WHOLE site/ directory
+    // Phase 2: In-place fixture swap with a fresh build in a private staging directory.
     console.log(`[Phase 2] Building site and swapping fixture directory recursively with current build (${activeCacheName})...`);
-    buildSite();
-    const siteDir = path.join(rootDir, 'site');
-    copyRecursiveSync(siteDir, fixtureDir);
+    const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-sw-upgrade-current-'));
+    try {
+      buildSite(stageDir);
+      copyRecursiveSync(stageDir, fixtureDir);
+    } finally {
+      fs.rmSync(stageDir, { recursive: true, force: true });
+    }
 
     // Track responses across update, activation, and post-upgrade page reload
     const postUpgradeResponses = [];
@@ -199,14 +281,11 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
       }
     });
 
-    // Trigger Service Worker update check
+    // Trigger Service Worker update check (arm controllerchange before updating)
+    const controllerFlag = '__swUpgradeV3ControllerChanged';
+    await armControllerChange(page, controllerFlag);
     console.log('[Phase 3] Triggering reg.update() in client page...');
-    await page.evaluate(async () => {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) await reg.update();
-      }
-    });
+    await triggerServiceWorkerUpdate(page);
 
     // Assert update available persistent bar appears
     console.log('[Phase 4] Waiting for update-available persistent bar notification...');
@@ -224,13 +303,16 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
 
     // Wait for active worker to activate and purge legacy caches
     console.log(`[Phase 5] Waiting for ${activeCacheName} activation and v3 cache purge...`);
-    await page.waitForFunction((expectedCache) => {
-      return caches.keys().then(keys => keys.includes(expectedCache) && !keys.includes('deutsch-lernen-v3'));
-    }, activeCacheName, { timeout: 15000 });
+    await waitForSwUpgradeComplete(page, {
+      active: activeCacheName,
+      previous: 'deutsch-lernen-v3',
+      flag: controllerFlag,
+      timeout: 30000
+    });
 
     // Reload page under new controller
     console.log(`[Phase 6] Reloading page under active ${activeCacheName} controller...`);
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
 
     // Assert every URL requested by the page returns 200 (no 404/5xx)
     console.log(`[Phase 6] Auditing post-upgrade network responses (Total recorded: ${postUpgradeResponses.length})...`);
@@ -349,10 +431,8 @@ test.describe('Security hardening 2 upgrade (v39 -> v40)', () => {
 
   test.beforeAll(async () => {
     const rootDir = path.resolve(__dirname, '..');
-    buildSite();
-    const siteDir = path.join(rootDir, 'site');
     fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-v39-v40-upgrade-'));
-    copyRecursiveSync(siteDir, fixtureDir);
+    buildSite(fixtureDir);
 
     // 1. Install the genuine v39 worker snapshot, not a reconstruction.
     const oldSwPath = path.join(__dirname, 'fixtures', 'sw_upgrade', 'old_sw_v39.js');
@@ -406,6 +486,8 @@ test.describe('Security hardening 2 upgrade (v39 -> v40)', () => {
     const activeV = activeCacheName.replace(/^.*-v/, '');
     const context = await browser.newContext({ serviceWorkers: 'allow' });
     const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    page.setDefaultNavigationTimeout(30000);
 
     const consoleErrors = [];
     page.on('console', (msg) => {
@@ -414,12 +496,8 @@ test.describe('Security hardening 2 upgrade (v39 -> v40)', () => {
     page.on('pageerror', (err) => consoleErrors.push('pageerror: ' + err.message));
 
     try {
-      await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
-      await page.waitForFunction(async () => {
-        if (!navigator.serviceWorker) return false;
-        const reg = await navigator.serviceWorker.ready;
-        return !!reg && !!navigator.serviceWorker.controller;
-      }, { timeout: 20000 });
+      await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle', timeout: 30000 });
+      await waitForActivatedServiceWorker(page, 20000);
 
       // v39 cache carries the storage port modules at the v39 URL version.
       const prevKeys = await page.evaluate(async (cacheName) => {
@@ -442,22 +520,26 @@ test.describe('Security hardening 2 upgrade (v39 -> v40)', () => {
         localStorage.setItem('deutsch_schema_version', '2');
       });
 
-      // Swap in the current build and trigger the real update check.
-      buildSite();
-      copyRecursiveSync(path.join(rootDir, 'site'), fixtureDir);
-      await page.evaluate(async () => {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) await reg.update();
+      // Swap in the current build (built in a private staging directory) and trigger the real update check.
+      const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-v39-v40-current-'));
+      try {
+        buildSite(stageDir);
+        copyRecursiveSync(stageDir, fixtureDir);
+      } finally {
+        fs.rmSync(stageDir, { recursive: true, force: true });
+      }
+      const controllerFlag = '__swUpgradeV39ToV40ControllerChanged';
+      await armControllerChange(page, controllerFlag);
+      await triggerServiceWorkerUpdate(page);
+      await waitForSwUpgradeComplete(page, {
+        active: activeCacheName,
+        previous: prevCacheName,
+        flag: controllerFlag,
+        timeout: 30000
       });
-      await page.waitForFunction(
-        ({ active, previous }) =>
-          caches.keys().then((keys) => keys.includes(active) && !keys.includes(previous)),
-        { active: activeCacheName, previous: prevCacheName },
-        { timeout: 20000 }
-      );
 
-      // Exactly one reload under the v40 controller.
-      await page.reload({ waitUntil: 'networkidle' });
+      // Exactly one reload under the activated v40 controller.
+      await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
 
       const types = await page.evaluate(() => ({
         registry: window.STORAGE_KEY_REGISTRY ? window.STORAGE_KEY_REGISTRY.length : -1,
@@ -505,7 +587,7 @@ test.describe('Security hardening 2 upgrade (v39 -> v40)', () => {
 
       // Offline start from the v40 cache: shell, data and both storage modules.
       await context.setOffline(true);
-      await page.reload({ waitUntil: 'networkidle' });
+      await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
       await expect(page.locator('#app')).toBeVisible();
       await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
       await page.waitForSelector('.cat-card[data-cat]', { timeout: 15000 });
@@ -534,21 +616,26 @@ test.describe('HTML navigation cache-key normalization (L-3)', () => {
   let server = null;
   let port = 0;
   let cacheName = '';
+  let tempSiteDir = '';
 
   test.beforeAll(async () => {
     const rootDir = path.resolve(__dirname, '..');
-    buildSite();
     const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
     const mCache = swCode.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
     if (!mCache) throw new Error('Could not parse CACHE_NAME from sw.js');
     cacheName = mCache[1];
-    server = createStaticServer(path.join(rootDir, 'site'));
+    tempSiteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-sw-upgrade-50nav-'));
+    buildSite(tempSiteDir);
+    server = createStaticServer(tempSiteDir);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = server.address().port;
   });
 
   test.afterAll(async () => {
     if (server) await new Promise((resolve) => server.close(resolve));
+    if (tempSiteDir && fs.existsSync(tempSiteDir)) {
+      fs.rmSync(tempSiteDir, { recursive: true, force: true });
+    }
   });
 
   test('50 navigations with different query strings create ONE HTML cache entry', async ({ browser }) => {
@@ -561,18 +648,31 @@ test.describe('HTML navigation cache-key normalization (L-3)', () => {
 
     try {
       const base = 'http://127.0.0.1:' + port + '/';
-      await page.goto(base, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(async () => {
-        if (!navigator.serviceWorker) return false;
-        const reg = await navigator.serviceWorker.ready;
-        return !!reg && !!navigator.serviceWorker.controller;
-      }, { timeout: 20000 });
+      await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await waitForActivatedServiceWorker(page, 20000);
 
       for (let i = 0; i < 50; i += 1) {
-        await page.goto(base + '?nav=' + i + '&utm_source=csp-test', { waitUntil: 'domcontentloaded' });
+        await page.goto(base + '?nav=' + i + '&utm_source=csp-test', { waitUntil: 'domcontentloaded', timeout: 30000 });
       }
-      // Allow the last navigation's waitUntil cache write to settle.
-      await page.waitForTimeout(750);
+      // Poll Cache Storage until in-flight navigation cache writes settle instead of sleeping.
+      await expect.poll(
+        async () =>
+          page.evaluate(async (name) => {
+            const cache = await caches.open(name);
+            const keys = await cache.keys();
+            const entries = keys.map((r) => ({
+              href: r.url,
+              pathname: new URL(r.url).pathname,
+              search: new URL(r.url).search
+            }));
+            return {
+              rootEntries: entries.filter((k) => k.pathname === '/').length,
+              queryHtmlEntries: entries.filter((k) => k.pathname === '/' && k.search).length,
+              navLeftovers: entries.filter((k) => k.href.includes('nav=')).length
+            };
+          }, cacheName),
+        { timeout: 15000, intervals: [100, 200, 500], message: 'waiting for normalized HTML cache entries to settle' }
+      ).toEqual({ rootEntries: 1, queryHtmlEntries: 0, navLeftovers: 0 });
 
       const summary = await page.evaluate(async (name) => {
         const cache = await caches.open(name);
@@ -612,17 +712,21 @@ test.describe('HTML navigation cache-key normalization (L-3)', () => {
 test.describe('Storage read-through fallback after a quota error', () => {
   let server = null;
   let port = 0;
+  let tempSiteDir = '';
 
   test.beforeAll(async () => {
-    const rootDir = path.resolve(__dirname, '..');
-    buildSite();
-    server = createStaticServer(path.join(rootDir, 'site'));
+    tempSiteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-sw-upgrade-quota-'));
+    buildSite(tempSiteDir);
+    server = createStaticServer(tempSiteDir);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = server.address().port;
   });
 
   test.afterAll(async () => {
     if (server) await new Promise((resolve) => server.close(resolve));
+    if (tempSiteDir && fs.existsSync(tempSiteDir)) {
+      fs.rmSync(tempSiteDir, { recursive: true, force: true });
+    }
   });
 
   test('keeps onboarded goal/starred/SRS data readable after setItem starts throwing', async ({ browser }) => {
@@ -652,7 +756,7 @@ test.describe('Storage read-through fallback after a quota error', () => {
     page.on('pageerror', (err) => consoleErrors.push('pageerror: ' + err.message));
 
     try {
-      await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle' });
+      await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle', timeout: 30000 });
       await page.waitForFunction(() => typeof window.go === 'function', null, { timeout: 20000 });
 
       await expect(page.locator('.onboarding')).toHaveCount(0);

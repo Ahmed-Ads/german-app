@@ -2,7 +2,9 @@
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { createPagesEmulatorServer } = require('../scripts/serve_pages_emulator.js');
+const { buildSite } = require('../scripts/build_site.js');
 
 /**
  * Playwright Test Suite for Cloudflare Pages Routing Compatibility
@@ -18,19 +20,17 @@ const { createPagesEmulatorServer } = require('../scripts/serve_pages_emulator.j
 test.describe('Cloudflare Pages Routing & Offline Resilience', () => {
   let server = null;
   let serverUrl = '';
-  const siteDir = path.resolve(__dirname, '..', 'site');
+  let tempSiteDir = '';
 
   test.beforeAll(async () => {
-    // Ensure distribution build exists in site/
-    if (!fs.existsSync(siteDir) || !fs.existsSync(path.join(siteDir, 'sw.js'))) {
-      const { buildSite } = require('../scripts/build_site.js');
-      buildSite();
-    }
-
     if (process.env.APP_URL) {
       serverUrl = process.env.APP_URL;
     } else {
-      server = createPagesEmulatorServer(0, siteDir);
+      // Build into a private directory so this spec never rewrites the shared site/
+      // that other Playwright workers are reading concurrently.
+      tempSiteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-cf-routing-site-'));
+      buildSite(tempSiteDir);
+      server = createPagesEmulatorServer(0, tempSiteDir);
       await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
       const port = server.address().port;
       serverUrl = `http://127.0.0.1:${port}/`;
@@ -41,6 +41,9 @@ test.describe('Cloudflare Pages Routing & Offline Resilience', () => {
   test.afterAll(async () => {
     if (server) {
       await new Promise(resolve => server.close(resolve));
+    }
+    if (tempSiteDir && fs.existsSync(tempSiteDir)) {
+      fs.rmSync(tempSiteDir, { recursive: true, force: true });
     }
   });
 
@@ -79,11 +82,14 @@ test.describe('Cloudflare Pages Routing & Offline Resilience', () => {
     expect(resp.status()).toBe(200);
 
     console.log('[Phase 1] Waiting for Service Worker to activate and take control...');
-    await page.waitForFunction(async () => {
-      if (!('serviceWorker' in navigator)) return false;
-      const reg = await navigator.serviceWorker.ready;
-      return !!reg && !!navigator.serviceWorker.controller;
-    }, { timeout: 15000 });
+    await page.waitForFunction(
+      () => {
+        const controller = navigator.serviceWorker && navigator.serviceWorker.controller;
+        return !!(controller && controller.state === 'activated');
+      },
+      null,
+      { timeout: 15000 }
+    );
 
     // Phase B3: the 40 categories now live on the #/sections destination.
     await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
