@@ -76,7 +76,11 @@ function createUpgradeContext(seed) {
   const dataSource = ['keys.js', 'storage-port.js']
     .map((file) => fs.readFileSync(path.join(rootDir, 'src', 'data', file), 'utf8'))
     .join('\n');
-  const mainScript = (categoriesSource + '\n' + coreSource + '\n' + dataSource + '\n' + scripts[1][1])
+  // Stage 4b: leaf engine modules now live in src/engine (classic scripts loaded before the app script).
+  const engineSource = ['config.js', 'ids.js', 'answer.js']
+    .map((file) => fs.readFileSync(path.join(rootDir, 'src', 'engine', file), 'utf8'))
+    .join('\n');
+  const mainScript = (categoriesSource + '\n' + coreSource + '\n' + dataSource + '\n' + engineSource + '\n' + scripts[1][1])
     .replace(/\ninit\(\);/g, '\n// init();');
 
   const store = new Map(Object.entries(seed));

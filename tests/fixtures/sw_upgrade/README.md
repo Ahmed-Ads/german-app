@@ -15,3 +15,15 @@ This directory contains static, committed fixtures used exclusively by `tests/sw
    - **Extraction Command:** `git show 333ed38:fonts/fonts.css > tests/fixtures/sw_upgrade/old_fonts.css`
    - **Key Signature:** Contains broken relative font URLs: `url(./fonts/font_1.woff2)`
    - **Purpose:** Represents the legacy CSS with faulty relative font paths to verify that upgrading to the current build updates CSS and resolves 404s.
+
+3. **`old_sw_v39.js`**
+   - **Source Commit:** `8fdebcd` (Stage 3: storage port, frozen key registry, read-through degraded mode (SW cache v39))
+   - **Extraction Command:** `git show 8fdebcd:sw.js > tests/fixtures/sw_upgrade/old_sw_v39.js`
+   - **Key Signature:** Declares `const CACHE_NAME = 'deutsch-lernen-v39';`
+   - **Purpose:** Represents the v39 Service Worker used by the v39 -> current upgrade scenario in `tests/sw_upgrade.spec.js`.
+
+4. **`old_sw_v40.js`**
+   - **Source Commit:** `ab02caa` (Stage 4b base: security hardening 2, normalized HTML cache keys, SW cache v40)
+   - **Extraction Command:** `git show ab02caa:sw.js > tests/fixtures/sw_upgrade/old_sw_v40.js`
+   - **Key Signature:** Declares `const CACHE_NAME = 'deutsch-lernen-v40';`
+   - **Purpose:** Represents the genuine v40 Service Worker used by the v40 -> v41 upgrade scenario in `tests/sw_upgrade.spec.js`.

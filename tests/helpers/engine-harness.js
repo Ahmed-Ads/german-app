@@ -15,7 +15,7 @@
  *     identical on every host timezone,
  *   - a seeded Math.random (mulberry32),
  *   - the REAL data/categories.js, src/core/dates.js, src/core/srs-pure.js,
- *     src/core/text.js and src/data/keys.js,
+ *     src/core/text.js, src/data/keys.js and src/engine/*.js,
  *   - no-op UI hooks (showToast, render, refreshGoalDisplay, speak) and a
  *     synchronous fake timer queue for the 250 ms debounced saves.
  *
@@ -31,7 +31,7 @@ import path from 'path';
 import vm from 'vm';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { loadFunctions } from './app-source.js';
+import { loadFunctions, getAppSourcePaths } from './app-source.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -108,15 +108,16 @@ function sharedCategories() {
   return { categories: cachedCategories, ordered: cachedOrderedCategories, count: cachedCategoryCount };
 }
 
-function productionConstants() {
-  const html = readUtf8(INDEX_PATH);
-  const modes = /const PROGRESS_MODES = (\[[^\]]*\]);/.exec(html);
-  const thresh = /const THRESH = (\{[^}]*\});/.exec(html);
-  const step = /const UNLOCK_STEP = (\d+);/.exec(html);
-  if (!modes || !thresh || !step) {
-    throw new Error('engine-harness: could not locate PROGRESS_MODES/THRESH/UNLOCK_STEP in index.html');
-  }
-  return { modes: modes[1], thresh: thresh[1], unlockStep: step[1] };
+function engineModulePaths() {
+  const engineDir = path.join(ROOT, 'src', 'engine');
+  const files = getAppSourcePaths().files.filter((file) => path.dirname(file) === engineDir && file.endsWith('.js'));
+  // Execute in browser script order: config, ids, answer, then any future modules.
+  const preferred = ['config.js', 'ids.js', 'answer.js'];
+  return files.slice().sort((a, b) => {
+    const ai = preferred.indexOf(path.basename(a));
+    const bi = preferred.indexOf(path.basename(b));
+    return (ai === -1 ? preferred.length : ai) - (bi === -1 ? preferred.length : bi) || a.localeCompare(b);
+  });
 }
 
 function mulberry32(seed) {
@@ -236,14 +237,24 @@ export function createEnv(options = {}) {
     runCached('core:' + file, text, 'src/core/' + file);
   }
 
-  // 4. Engine constants read from the real index.html.
-  const consts = productionConstants();
-  const unlockStep = (mutation && mutation.unlockStep !== undefined) ? String(mutation.unlockStep) : consts.unlockStep;
-  const constantsText =
-    'globalThis.PROGRESS_MODES = ' + consts.modes + ';\n' +
-    'globalThis.THRESH = ' + consts.thresh + ';\n' +
-    'globalThis.UNLOCK_STEP = ' + unlockStep + ';';
-  runCached('engine:constants', constantsText, 'engine:constants');
+  // 4. Engine leaf modules (real src/engine/*.js): constants and pure helpers.
+  //    The optional unlockStep mutation rewrites the throw-away config copy
+  //    before execution so the const binding itself changes.
+  const engineFiles = engineModulePaths();
+  if (engineFiles.length === 0) {
+    throw new Error('engine-harness: could not locate src/engine/*.js modules');
+  }
+  for (const file of engineFiles) {
+    let text = readUtf8(file);
+    const base = path.basename(file);
+    if (mutation && mutation.unlockStep !== undefined && base === 'config.js') {
+      const before = text;
+      text = text.replace(/const UNLOCK_STEP = \d+;/, 'const UNLOCK_STEP = ' + Number(mutation.unlockStep) + ';');
+      if (text === before) throw new Error('mutation: UNLOCK_STEP not found in src/engine/config.js');
+    }
+    const rel = 'src/engine/' + base;
+    runCached('engine-module:' + rel, text, rel);
+  }
 
   // 5. Deterministic clock and RNG inside the context.
   runCached('engine:fakes', `(function(){

@@ -48,7 +48,7 @@ describe('src script versioning (all src/ classic scripts)', () => {
   });
 
   it('loads every src/ script with ?v=<CACHE_NAME number>', () => {
-    expect(srcTags.length, 'index.html no longer loads any src/ script').toBeGreaterThanOrEqual(5);
+    expect(srcTags.length, 'index.html no longer loads any src/ script').toBeGreaterThanOrEqual(8);
     for (const { url } of srcTags) {
       const match = /^src\/[\w./-]+\.js\?v=(\d+)$/.exec(url);
       expect(match, 'src script must carry an explicit ?v=N: ' + url).not.toBeNull();
@@ -56,10 +56,11 @@ describe('src script versioning (all src/ classic scripts)', () => {
     }
   });
 
-  it('covers both src/core and src/data', () => {
+  it('covers src/core, src/data and src/engine', () => {
     const urls = srcTags.map((t) => t.url);
     expect(urls.some((u) => u.startsWith('src/core/'))).toBe(true);
     expect(urls.some((u) => u.startsWith('src/data/'))).toBe(true);
+    expect(urls.some((u) => u.startsWith('src/engine/'))).toBe(true);
   });
 
   it('ships every referenced src module file', () => {

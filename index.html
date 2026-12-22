@@ -92,11 +92,14 @@
 <script src="sync/firebase_adapter.js"></script>
 <script src="sync/sync_manager.js"></script>
 <script src="data/categories.js"></script>
-<script src="src/core/dates.js?v=40"></script>
-<script src="src/core/text.js?v=40"></script>
-<script src="src/core/srs-pure.js?v=40"></script>
-<script src="src/data/keys.js?v=40"></script>
-<script src="src/data/storage-port.js?v=40"></script>
+<script src="src/core/dates.js?v=41"></script>
+<script src="src/core/text.js?v=41"></script>
+<script src="src/core/srs-pure.js?v=41"></script>
+<script src="src/data/keys.js?v=41"></script>
+<script src="src/data/storage-port.js?v=41"></script>
+<script src="src/engine/config.js?v=41"></script>
+<script src="src/engine/ids.js?v=41"></script>
+<script src="src/engine/answer.js?v=41"></script>
 <script>
 /* ======================= FIREBASE BUNDLE LAZY LOADER ======================= */
 let _firebaseBundlePromise = null;
@@ -6459,15 +6462,6 @@ const VERB_FORMS = {
 if(typeof window !== 'undefined'){ window.VERB_FORMS = VERB_FORMS; }
 
 
-/* All modes that track and persist word learning progress */
-const PROGRESS_MODES = ['mcq', 'written', 'article', 'plural', 'listen', 'conj'];
-if(typeof window !== 'undefined'){ window.PROGRESS_MODES = PROGRESS_MODES; }
-
-/* thresholds requested by user */
-const THRESH = { mcq:10, written:10, article:8, plural:8, listen:8, conj:5 };
-if(typeof window !== 'undefined'){ window.THRESH = THRESH; }
-const UNLOCK_STEP = 5;
-
 // Returns the inner SVG HTML for a star button (both paths always present; CSS shows/hides)
 function starGlyph(){
   return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">`+
@@ -6475,12 +6469,6 @@ function starGlyph(){
     `<path class="st-solid" d="M12 2l2.9 6.26L22 9.27l-5 5.14 1.18 7.09L12 18.18l-6.18 3.32L7 14.41 2 9.27l7.1-1.01L12 2z"/>`+
     `</svg>`;
 }
-
-// "core" = the most essential/common words a learner should master first;
-// the rest are "extra" bonus vocabulary. Categories can set an explicit
-// `core` count; otherwise the first 20 words (already ordered by importance)
-// are treated as core, or all of them if the category has fewer than 20.
-function coreCountFor(cat){ return cat.core || Math.min(20, cat.words.length); }
 
 const ORDERED_CATEGORIES = CATEGORIES.slice().sort((a,b) => (a.order||999) - (b.order||999));
 if (typeof window !== 'undefined') {
@@ -6706,7 +6694,6 @@ function ensureProgress(catId, mode){
   }
   return progress[catId][mode];
 }
-function threshFor(mode){ return THRESH[mode] || 8; }
 
 // true once the learner has mastered every "core" word for this mode
 function coreDone(catId, mode){
@@ -6718,37 +6705,6 @@ function coreDone(catId, mode){
     if(getWordCount(catId,mode,i) < th) return false;
   }
   return true;
-}
-
-function resolveWordId(catId, target){
-  if(!target && target !== 0) return null;
-  const actualCatId = catId || (typeof target === 'string' && target.includes('.') ? target.split('.')[0] : null);
-  const cat = CATEGORIES.find(c => c.id === actualCatId);
-  if(!cat || !Array.isArray(cat.words)) return null;
-
-  if(typeof target === 'object' && target !== null && target.id){
-    return cat.words.some(w => w.id === target.id) ? target.id : null;
-  }
-  if(typeof target === 'number' && Number.isInteger(target)){
-    if(target >= 0 && target < cat.words.length){
-      return cat.words[target].id;
-    }
-    return null;
-  }
-  if(typeof target === 'string'){
-    if(/^\d+$/.test(target)){
-      const idx = parseInt(target, 10);
-      if(idx >= 0 && idx < cat.words.length){
-        return cat.words[idx].id;
-      }
-      return null;
-    }
-    if(cat.words.some(w => w.id === target)){
-      return target;
-    }
-    return null;
-  }
-  return null;
 }
 
 function getWordCount(catId, mode, target){
@@ -6951,95 +6907,6 @@ function sentenceLine(w){
 }
 
 /* ======================= HTML ESCAPING & EVALUATION HELPERS ======================= */
-
-function verbSynonyms(wordId){
-  const cat = typeof CATEGORIES !== 'undefined' ? CATEGORIES.find(c => c.id === 'verben') : null;
-  if(!cat || !Array.isArray(cat.words)) return [];
-  const target = cat.words.find(w => w.id === wordId || w.n === wordId || (wordId && typeof wordId === 'object' && wordId.id === w.id));
-  if(!target || !target.ar) return [];
-  const targetParts = target.ar.split('/').map(s => s.trim()).filter(Boolean);
-  if(targetParts.length === 0) return [];
-  const targetSet = new Set(targetParts);
-
-  return cat.words.filter(w => {
-    if(w.id === target.id) return false;
-    if(!w.ar) return false;
-    const parts = w.ar.split('/').map(s => s.trim()).filter(Boolean);
-    return parts.some(p => targetSet.has(p));
-  });
-}
-
-function evaluateWrittenAnswer(inputVal, targetWord, category){
-  const val = (inputVal || '').trim();
-  if(!val) return { ok: false, empty: true };
-
-  const given = normalizeDe(val).replace(/\s+/g, ' ');
-  const normWordOnly = normalizeDe(targetWord.n);
-
-  let ok = false;
-  let casingNotice = false;
-  let isSynonym = false;
-  let matchedSynonym = null;
-
-  const articleRegex = /^(der|die|das)\s+/i;
-  const matchArt = val.match(articleRegex);
-
-  if(category && category.id === 'verben'){
-    if(given === normWordOnly){
-      ok = true;
-    } else {
-      const syns = typeof verbSynonyms === 'function' ? verbSynonyms(targetWord.id) : [];
-      for(const syn of syns){
-        if(given === normalizeDe(syn.n)){
-          ok = true;
-          isSynonym = true;
-          matchedSynonym = syn;
-          break;
-        }
-      }
-    }
-  } else {
-    // Non-verb categories: existing logic completely unchanged
-    const matchingWords = (category && category.words) ? category.words.filter(w => w.ar.trim() === targetWord.ar.trim()) : [targetWord];
-
-    for(const mw of matchingWords){
-      const mwWantArticle = category && category.hasArticles && Boolean(mw.a);
-      if(mwWantArticle){
-        // الأداة إلزامية: الإجابة لازم تكون "der Apfel" (مع تجاهل حالة الحروف)
-        if(matchArt && matchArt[1].toLowerCase() === mw.a.toLowerCase() &&
-          given === normalizeDe(`${mw.a} ${mw.n}`)){
-          ok = true;
-          break;
-        }
-      } else if(given === normalizeDe(mw.n)){
-        ok = true;
-        break;
-      }
-    }
-  }
-
-  // الكلمة صحيحة لكن بدون أداة التعريف: تُحسب خطأ مع تنبيه
-  let missingArticle = false;
-  if(!ok && !matchArt && category && category.hasArticles){
-    const matchingWords = category.words ? category.words.filter(w => w.ar.trim() === targetWord.ar.trim()) : [targetWord];
-    missingArticle = matchingWords.some(mw => mw.a && given === normalizeDe(mw.n));
-  }
-
-  // Educational hint for lowercase German nouns
-  if(ok && targetWord.n && /^[A-ZÄÖÜ]/.test(targetWord.n)){
-    const nounPart = matchArt ? val.slice(matchArt[0].length).trim() : val.trim();
-    if(nounPart.length > 0 && /^[a-zäöü]/.test(nounPart)){
-      casingNotice = true;
-    }
-  }
-
-  const out = { ok, casingNotice, missingArticle };
-  if(isSynonym){
-    out.isSynonym = true;
-    out.matchedSynonym = matchedSynonym;
-  }
-  return out;
-}
 
 /* ======================= SPEECH & VOICE SELECTION ======================= */
 // Verified German Male Voice Names with official documentation sources (see docs/tts_voices.md):
@@ -9104,8 +8971,6 @@ function renderConjExercise(){
 }
 
 if(typeof window !== 'undefined'){
-  window.verbSynonyms = verbSynonyms;
-  window.evaluateWrittenAnswer = evaluateWrittenAnswer;
   window.checkConjAnswer = checkConjAnswer;
   window.getVerbConjPool = getVerbConjPool;
   window.selectConjSession = selectConjSession;
