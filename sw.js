@@ -1,6 +1,6 @@
 // Service Worker for Kanz PWA
-// Cache Version: v40 (security hardening 2: normalized HTML cache keys)
-const CACHE_NAME = 'deutsch-lernen-v40';
+// Cache Version: v41 (Stage 4b: engine leaf modules in src/engine)
+const CACHE_NAME = 'deutsch-lernen-v41';
 
 // Critical precache assets: Service Worker installation MUST fail if any of these cannot be cached,
 // ensuring the previous Service Worker remains active and clients are not left in a broken state.
@@ -14,11 +14,14 @@ const CRITICAL_ASSETS = [
   './fonts/fonts.css',
   './fonts/plex-arabic-400.woff2',
   './fonts/plex-latin-400.woff2',
-  './src/core/dates.js?v=40',
-  './src/core/text.js?v=40',
-  './src/core/srs-pure.js?v=40',
-  './src/data/keys.js?v=40',
-  './src/data/storage-port.js?v=40'
+  './src/core/dates.js?v=41',
+  './src/core/text.js?v=41',
+  './src/core/srs-pure.js?v=41',
+  './src/data/keys.js?v=41',
+  './src/data/storage-port.js?v=41',
+  './src/engine/config.js?v=41',
+  './src/engine/ids.js?v=41',
+  './src/engine/answer.js?v=41'
 ];
 
 // Optional assets: Fonts, icons, and sync modules are cached defensively. If any fails to download,

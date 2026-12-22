@@ -9,12 +9,14 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const indexHtmlPath = path.join(rootDir, 'index.html');
 const indexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
+const configPath = path.join(rootDir, 'src', 'engine', 'config.js');
+const configSource = fs.readFileSync(configPath, 'utf8');
 
 describe('Backup Modes & Static AST Verification', () => {
   describe('Static scan of index.html for progress modes', () => {
     it('declares PROGRESS_MODES with all 6 active modes including conj', () => {
-      const match = indexHtml.match(/const\s+PROGRESS_MODES\s*=\s*\[([^\]]+)\]/);
-      expect(match, 'PROGRESS_MODES must be declared in index.html').toBeTruthy();
+      const match = configSource.match(/const\s+PROGRESS_MODES\s*=\s*\[([^\]]+)\]/);
+      expect(match, 'PROGRESS_MODES must be declared in src/engine/config.js').toBeTruthy();
       const declaredModes = match[1]
         .split(',')
         .map(s => s.trim().replace(/['"]/g, ''));
@@ -22,8 +24,8 @@ describe('Backup Modes & Static AST Verification', () => {
     });
 
     it('explicitly defines THRESH for all 6 modes including listen and conj', () => {
-      const match = indexHtml.match(/const\s+THRESH\s*=\s*\{([^}]+)\}/);
-      expect(match, 'THRESH must be declared in index.html').toBeTruthy();
+      const match = configSource.match(/const\s+THRESH\s*=\s*\{([^}]+)\}/);
+      expect(match, 'THRESH must be declared in src/engine/config.js').toBeTruthy();
       const entries = match[1].split(',').map(s => s.trim());
       const threshMap = {};
       entries.forEach(e => {

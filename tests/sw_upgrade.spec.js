@@ -415,195 +415,255 @@ test.describe('Real Service Worker Upgrade Lifecycle (old build (v3) -> current 
 
 
 /**
- * Security hardening 2: real v39 -> v40 upgrade scenario.
+ * Hardened upgrade scenario helper: genuine previous SW snapshot -> current build.
  *
- * Installs the genuine v39 service worker snapshot from fixtures, seeds a
- * realistic learner profile, swaps in the current build, and proves that the
- * v40 cache takes over after one reload with no console errors, the storage
- * port intact, the learner data preserved, and offline start still working.
+ * Installs the committed previous SW snapshot in a private fixture directory,
+ * seeds a realistic learner profile, swaps in the current build (built in its
+ * own private staging directory), and proves that the current cache takes over
+ * after one reload with 0 console errors, the storage port and engine modules
+ * intact, learner data preserved, and offline start still working.
+ *
+ * Uses only event-based / polled waits (no fixed sleeps).
  */
-test.describe('Security hardening 2 upgrade (v39 -> v40)', () => {
-  let server = null;
-  let port = 0;
-  let fixtureDir = '';
-  let activeCacheName = '';
-  let prevCacheName = '';
+function registerSwUpgradeSuite({ suiteTitle, testTitle, fixtureFileName, expectedPrevCache, requireSingleStep }) {
+  test.describe(suiteTitle, () => {
+    let server = null;
+    let port = 0;
+    let fixtureDir = '';
+    let activeCacheName = '';
+    let prevCacheName = '';
+    let prevV = '';
+    let activeV = '';
 
-  test.beforeAll(async () => {
-    const rootDir = path.resolve(__dirname, '..');
-    fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-v39-v40-upgrade-'));
-    buildSite(fixtureDir);
+    test.beforeAll(async () => {
+      const rootDir = path.resolve(__dirname, '..');
+      fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-sw-upgrade-' + expectedPrevCache + '-'));
+      buildSite(fixtureDir);
 
-    // 1. Install the genuine v39 worker snapshot, not a reconstruction.
-    const oldSwPath = path.join(__dirname, 'fixtures', 'sw_upgrade', 'old_sw_v39.js');
-    const oldSw = fs.readFileSync(oldSwPath, 'utf8');
-    const mPrev = oldSw.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
-    if (!mPrev) throw new Error('Could not parse CACHE_NAME from the v39 fixture');
-    prevCacheName = mPrev[1];
-    if (prevCacheName !== 'deutsch-lernen-v39') {
-      throw new Error('v39 fixture must declare deutsch-lernen-v39, got ' + prevCacheName);
-    }
-    fs.writeFileSync(path.join(fixtureDir, 'sw.js'), oldSw, 'utf8');
+      // 1. Install the genuine previous worker snapshot, not a reconstruction.
+      const oldSwPath = path.join(__dirname, 'fixtures', 'sw_upgrade', fixtureFileName);
+      const oldSw = fs.readFileSync(oldSwPath, 'utf8');
+      const mPrev = oldSw.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+      if (!mPrev) throw new Error('Could not parse CACHE_NAME from ' + fixtureFileName);
+      prevCacheName = mPrev[1];
+      if (prevCacheName !== expectedPrevCache) {
+        throw new Error(fixtureFileName + ' must declare ' + expectedPrevCache + ', got ' + prevCacheName);
+      }
+      fs.writeFileSync(path.join(fixtureDir, 'sw.js'), oldSw, 'utf8');
 
-    // 2. Make the old build coherent: its five src/ script tags use ?v=39.
-    const htmlPath = path.join(fixtureDir, 'index.html');
-    const html = fs.readFileSync(htmlPath, 'utf8');
-    if ((html.match(/\?v=40/g) || []).length !== 5) {
-      throw new Error('expected five ?v=40 script tags in the current build');
-    }
-    fs.writeFileSync(htmlPath, html.replace(/\?v=40/g, '?v=39'), 'utf8');
+      // 2. Current worker version.
+      const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+      const mActive = swCode.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+      if (!mActive) throw new Error('Could not parse CACHE_NAME from current sw.js');
+      activeCacheName = mActive[1];
+      prevV = prevCacheName.replace(/^.*-v/, '');
+      activeV = activeCacheName.replace(/^.*-v/, '');
+      const prevNum = Number(prevV);
+      const activeNum = Number(activeV);
+      if (!Number.isInteger(prevNum) || !Number.isInteger(activeNum)) {
+        throw new Error('cache versions must be numeric: ' + prevCacheName + ', ' + activeCacheName);
+      }
+      if (requireSingleStep) {
+        if (activeNum !== prevNum + 1) {
+          throw new Error('expected the current cache to be one version after ' + prevCacheName + ', got ' + activeCacheName);
+        }
+      } else if (activeNum <= prevNum) {
+        throw new Error('expected the current cache to be newer than ' + prevCacheName + ', got ' + activeCacheName);
+      }
 
-    // 3. Current worker must be exactly one cache version ahead.
-    const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
-    const mActive = swCode.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
-    if (!mActive) throw new Error('Could not parse CACHE_NAME from current sw.js');
-    activeCacheName = mActive[1];
-    const prevV = Number(prevCacheName.replace(/^.*-v/, ''));
-    const activeV = Number(activeCacheName.replace(/^.*-v/, ''));
-    if (activeV !== prevV + 1) {
-      throw new Error('expected the current cache to be one version after ' + prevCacheName + ', got ' + activeCacheName);
-    }
+      // 3. Make the old build coherent: every src/ script tag in the built
+      //    HTML must carry the previous version query, not the current one.
+      const htmlPath = path.join(fixtureDir, 'index.html');
+      const html = fs.readFileSync(htmlPath, 'utf8');
+      const currentQuery = '?v=' + activeV;
+      const srcTags = html.match(/<script\s+src="src\/[^"]+"\s*><\/script>/g) || [];
+      if (srcTags.length === 0) {
+        throw new Error('expected src/ script tags in the current build');
+      }
+      const currentQueryCount = (html.match(new RegExp('\\?v=' + activeV + '\\b', 'g')) || []).length;
+      if (currentQueryCount !== srcTags.length || srcTags.some((tag) => !tag.includes(currentQuery))) {
+        throw new Error('expected every src/ script tag in the current build to use ' + currentQuery);
+      }
+      fs.writeFileSync(htmlPath, html.split(currentQuery).join('?v=' + prevV), 'utf8');
 
-    server = createStaticServer(fixtureDir);
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    port = server.address().port;
-    console.log('[v39->v40] Previous build (' + prevCacheName + ') on http://127.0.0.1:' + port);
-  });
-
-  test.afterAll(async () => {
-    if (server) await new Promise((resolve) => server.close(resolve));
-    if (fixtureDir && fs.existsSync(fixtureDir)) {
-      try {
-        fs.rmSync(fixtureDir, { recursive: true, force: true });
-      } catch (_) {}
-    }
-  });
-
-  test('upgrades v39 -> v40 in one reload with 0 console errors and offline start', async ({ browser }) => {
-    test.setTimeout(120000);
-    const rootDir = path.resolve(__dirname, '..');
-    const prevV = prevCacheName.replace(/^.*-v/, '');
-    const activeV = activeCacheName.replace(/^.*-v/, '');
-    const context = await browser.newContext({ serviceWorkers: 'allow' });
-    const page = await context.newPage();
-    page.setDefaultTimeout(20000);
-    page.setDefaultNavigationTimeout(30000);
-
-    const consoleErrors = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      server = createStaticServer(fixtureDir);
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      port = server.address().port;
+      console.log('[' + prevCacheName + '->' + activeCacheName + '] Previous build on http://127.0.0.1:' + port);
     });
-    page.on('pageerror', (err) => consoleErrors.push('pageerror: ' + err.message));
 
-    try {
-      await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle', timeout: 30000 });
-      await waitForActivatedServiceWorker(page, 20000);
+    test.afterAll(async () => {
+      if (server) await new Promise((resolve) => server.close(resolve));
+      if (fixtureDir && fs.existsSync(fixtureDir)) {
+        try {
+          fs.rmSync(fixtureDir, { recursive: true, force: true });
+        } catch (_) {}
+      }
+    });
 
-      // v39 cache carries the storage port modules at the v39 URL version.
-      const prevKeys = await page.evaluate(async (cacheName) => {
-        const cache = await caches.open(cacheName);
-        return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
-      }, prevCacheName);
-      expect(prevKeys.length, 'v39 cache must be populated').toBeGreaterThan(0);
-      expect(prevKeys).toContain('/src/core/dates.js?v=' + prevV);
-      expect(prevKeys).toContain('/src/data/keys.js?v=' + prevV);
-      expect(prevKeys).toContain('/src/data/storage-port.js?v=' + prevV);
-      expect(await page.evaluate(() => typeof window.appStorage)).toBe('object');
+    test(testTitle, async ({ browser }) => {
+      test.setTimeout(120000);
+      const context = await browser.newContext({ serviceWorkers: 'allow' });
+      const page = await context.newPage();
+      page.setDefaultTimeout(20000);
+      page.setDefaultNavigationTimeout(30000);
 
-      // A realistic learner profile exists before the upgrade.
-      await page.evaluate(() => {
-        localStorage.setItem('german-arabic-progress-v1', JSON.stringify({
-          obst: { mcq: { unlocked: 3, counts: { 'obst.apfel': 2, 'obst.banane': 1 } } }
-        }));
-        localStorage.setItem('deutsch_starred_v1', JSON.stringify(['obst.apfel']));
-        localStorage.setItem('deutsch_daily_goal_v1', '25');
-        localStorage.setItem('deutsch_schema_version', '2');
+      const consoleErrors = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
       });
+      page.on('pageerror', (err) => consoleErrors.push('pageerror: ' + err.message));
 
-      // Swap in the current build (built in a private staging directory) and trigger the real update check.
-      const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-v39-v40-current-'));
       try {
-        buildSite(stageDir);
-        copyRecursiveSync(stageDir, fixtureDir);
+        await page.goto('http://127.0.0.1:' + port + '/', { waitUntil: 'networkidle', timeout: 30000 });
+        await waitForActivatedServiceWorker(page, 20000);
+
+        // Previous cache carries the old src modules at the previous URL version.
+        const prevKeys = await page.evaluate(async (cacheName) => {
+          const cache = await caches.open(cacheName);
+          return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
+        }, prevCacheName);
+        expect(prevKeys.length, prevCacheName + ' cache must be populated').toBeGreaterThan(0);
+        expect(prevKeys).toContain('/src/core/dates.js?v=' + prevV);
+        expect(prevKeys).toContain('/src/data/keys.js?v=' + prevV);
+        expect(prevKeys).toContain('/src/data/storage-port.js?v=' + prevV);
+        expect(await page.evaluate(() => typeof window.appStorage)).toBe('object');
+
+        // A realistic learner profile exists before the upgrade.
+        await page.evaluate(() => {
+          localStorage.setItem('german-arabic-progress-v1', JSON.stringify({
+            obst: { mcq: { unlocked: 3, counts: { 'obst.apfel': 2, 'obst.banane': 1 } } }
+          }));
+          localStorage.setItem('deutsch_starred_v1', JSON.stringify(['obst.apfel']));
+          localStorage.setItem('deutsch_daily_goal_v1', '25');
+          localStorage.setItem('deutsch_schema_version', '2');
+        });
+
+        // Swap in the current build (built in a private staging directory) and trigger the real update check.
+        const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-sw-upgrade-' + prevCacheName + '-to-' + activeCacheName + '-'));
+        try {
+          buildSite(stageDir);
+          copyRecursiveSync(stageDir, fixtureDir);
+        } finally {
+          fs.rmSync(stageDir, { recursive: true, force: true });
+        }
+        const controllerFlag = '__swUpgrade' + prevV + 'To' + activeV + 'ControllerChanged';
+        await armControllerChange(page, controllerFlag);
+        await triggerServiceWorkerUpdate(page);
+        await waitForSwUpgradeComplete(page, {
+          active: activeCacheName,
+          previous: prevCacheName,
+          flag: controllerFlag,
+          timeout: 30000
+        });
+
+        // Exactly one reload under the activated current controller.
+        await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
+
+        const types = await page.evaluate(() => ({
+          registry: window.STORAGE_KEY_REGISTRY ? window.STORAGE_KEY_REGISTRY.length : -1,
+          appStorageGet: typeof window.appStorage.get,
+          appStorageSet: typeof window.appStorage.set,
+          appStorageRemove: typeof window.appStorage.remove,
+          backupDate: typeof window.getLastBackupDate,
+          backupReminder: typeof window.shouldShowBackupReminder
+        }));
+        expect(types).toEqual({
+          registry: 22,
+          appStorageGet: 'function',
+          appStorageSet: 'function',
+          appStorageRemove: 'function',
+          backupDate: 'function',
+          backupReminder: 'function'
+        });
+
+        const activeKeys = await page.evaluate(async (cacheName) => {
+          const cache = await caches.open(cacheName);
+          return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
+        }, activeCacheName);
+        for (const file of [
+          'core/dates.js',
+          'core/text.js',
+          'core/srs-pure.js',
+          'data/keys.js',
+          'data/storage-port.js',
+          'engine/config.js',
+          'engine/ids.js',
+          'engine/answer.js'
+        ]) {
+          expect(
+            activeKeys,
+            activeCacheName + ' cache must precache src/' + file + ' at v' + activeV
+          ).toContain('/src/' + file + '?v=' + activeV);
+        }
+        // L-3: the HTML entry is the normalized origin + pathname key, only once.
+        const htmlKeys = activeKeys.filter((u) => u === '/' || u.startsWith('/?'));
+        expect(htmlKeys).toEqual(['/']);
+
+        // Learner data survived the upgrade and still loads.
+        const data = await page.evaluate(() => ({
+          progress: JSON.parse(localStorage.getItem('german-arabic-progress-v1')),
+          starred: JSON.parse(localStorage.getItem('deutsch_starred_v1')),
+          goal: localStorage.getItem('deutsch_daily_goal_v1'),
+          schema: localStorage.getItem('deutsch_schema_version')
+        }));
+        expect(data.progress.obst.mcq.counts['obst.apfel']).toBe(2);
+        expect(data.starred).toEqual(['obst.apfel']);
+        expect(data.goal).toBe('25');
+        expect(data.schema).toBe('2');
+        expect(consoleErrors, 'no console errors during upgrade/reload').toEqual([]);
+
+        // Offline start from the current cache: shell, data, storage and engine modules.
+        await context.setOffline(true);
+        await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
+        await expect(page.locator('#app')).toBeVisible();
+        await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
+        await page.waitForSelector('.cat-card[data-cat]', { timeout: 15000 });
+        expect(await page.locator('.cat-card[data-cat]').count()).toBe(40);
+        const offline = await page.evaluate(() => ({
+          appStorageGet: typeof window.appStorage.get,
+          registryLength: Array.isArray(window.STORAGE_KEY_REGISTRY) ? window.STORAGE_KEY_REGISTRY.length : -1,
+          progressModes: Array.isArray(window.PROGRESS_MODES) ? window.PROGRESS_MODES.slice() : null,
+          threshMcq: window.THRESH && window.THRESH.mcq,
+          resolveWordId: typeof window.resolveWordId,
+          threshFor: typeof window.threshFor,
+          coreCountFor: typeof window.coreCountFor,
+          verbSynonyms: typeof window.verbSynonyms,
+          evaluateWrittenAnswer: typeof window.evaluateWrittenAnswer
+        }));
+        expect(offline).toEqual({
+          appStorageGet: 'function',
+          registryLength: 22,
+          progressModes: ['mcq', 'written', 'article', 'plural', 'listen', 'conj'],
+          threshMcq: 10,
+          resolveWordId: 'function',
+          threshFor: 'function',
+          coreCountFor: 'function',
+          verbSynonyms: 'function',
+          evaluateWrittenAnswer: 'function'
+        });
       } finally {
-        fs.rmSync(stageDir, { recursive: true, force: true });
+        await context.setOffline(false).catch(() => {});
+        await context.close();
       }
-      const controllerFlag = '__swUpgradeV39ToV40ControllerChanged';
-      await armControllerChange(page, controllerFlag);
-      await triggerServiceWorkerUpdate(page);
-      await waitForSwUpgradeComplete(page, {
-        active: activeCacheName,
-        previous: prevCacheName,
-        flag: controllerFlag,
-        timeout: 30000
-      });
-
-      // Exactly one reload under the activated v40 controller.
-      await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
-
-      const types = await page.evaluate(() => ({
-        registry: window.STORAGE_KEY_REGISTRY ? window.STORAGE_KEY_REGISTRY.length : -1,
-        appStorageGet: typeof window.appStorage.get,
-        appStorageSet: typeof window.appStorage.set,
-        appStorageRemove: typeof window.appStorage.remove,
-        backupDate: typeof window.getLastBackupDate,
-        backupReminder: typeof window.shouldShowBackupReminder
-      }));
-      expect(types).toEqual({
-        registry: 22,
-        appStorageGet: 'function',
-        appStorageSet: 'function',
-        appStorageRemove: 'function',
-        backupDate: 'function',
-        backupReminder: 'function'
-      });
-
-      const activeKeys = await page.evaluate(async (cacheName) => {
-        const cache = await caches.open(cacheName);
-        return (await cache.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
-      }, activeCacheName);
-      for (const file of ['keys', 'storage-port']) {
-        expect(
-          activeKeys,
-          'v40 cache must precache src/data/' + file + '.js at v40'
-        ).toContain('/src/data/' + file + '.js?v=' + activeV);
-      }
-      // L-3: the HTML entry is the normalized origin + pathname key, only once.
-      const htmlKeys = activeKeys.filter((u) => u === '/' || u.startsWith('/?'));
-      expect(htmlKeys).toEqual(['/']);
-
-      // Learner data survived the upgrade and still loads.
-      const data = await page.evaluate(() => ({
-        progress: JSON.parse(localStorage.getItem('german-arabic-progress-v1')),
-        starred: JSON.parse(localStorage.getItem('deutsch_starred_v1')),
-        goal: localStorage.getItem('deutsch_daily_goal_v1'),
-        schema: localStorage.getItem('deutsch_schema_version')
-      }));
-      expect(data.progress.obst.mcq.counts['obst.apfel']).toBe(2);
-      expect(data.starred).toEqual(['obst.apfel']);
-      expect(data.goal).toBe('25');
-      expect(data.schema).toBe('2');
-      expect(consoleErrors, 'no console errors during upgrade/reload').toEqual([]);
-
-      // Offline start from the v40 cache: shell, data and both storage modules.
-      await context.setOffline(true);
-      await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
-      await expect(page.locator('#app')).toBeVisible();
-      await page.evaluate(() => { if (typeof window.go === 'function') window.go({ screen: 'sections' }); });
-      await page.waitForSelector('.cat-card[data-cat]', { timeout: 15000 });
-      expect(await page.locator('.cat-card[data-cat]').count()).toBe(40);
-      expect(
-        await page.evaluate(() =>
-          typeof window.appStorage.get === 'function' &&
-          Array.isArray(window.STORAGE_KEY_REGISTRY) &&
-          window.STORAGE_KEY_REGISTRY.length === 22
-        )
-      ).toBe(true);
-    } finally {
-      await context.setOffline(false).catch(() => {});
-      await context.close();
-    }
+    });
   });
+}
+
+registerSwUpgradeSuite({
+  suiteTitle: 'Security hardening 2 upgrade (v39 -> current build)',
+  testTitle: 'upgrades v39 -> current build in one reload with 0 console errors and offline start',
+  fixtureFileName: 'old_sw_v39.js',
+  expectedPrevCache: 'deutsch-lernen-v39',
+  requireSingleStep: false
+});
+
+registerSwUpgradeSuite({
+  suiteTitle: 'Stage 4b upgrade (v40 -> v41)',
+  testTitle: 'upgrades v40 -> v41 in one reload with 0 console errors and offline start',
+  fixtureFileName: 'old_sw_v40.js',
+  expectedPrevCache: 'deutsch-lernen-v40',
+  requireSingleStep: true
 });
 
 
