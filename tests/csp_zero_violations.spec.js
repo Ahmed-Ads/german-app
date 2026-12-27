@@ -7,15 +7,16 @@ const path = require('path');
 const { buildSite } = require('../scripts/build_site.js');
 
 /**
- * Security hardening 2: report-only CSP zero-violation walk.
+ * Security hardening 3: ENFORCED CSP zero-violation walk.
  *
  * The suite builds the real Cloudflare Pages output, serves it with the real
- * generated site/_headers (including Content-Security-Policy-Report-Only),
+ * generated site/_headers (including the enforced Content-Security-Policy),
  * listens for securitypolicyviolation plus console/page/HTTP errors, and walks
  * every baseline screen and flow. Any CSP violation fails the suite.
  *
- * This is report-only today: violations are recorded, not blocked. That is why
- * the listener, not the browser's console, is the source of truth here.
+ * The policy is enforced: a violation would also be blocked, but the listener
+ * (securitypolicyviolation) stays the source of truth because it reports the
+ * exact directive and blocked URI.
  */
 
 const ROOT = path.resolve(__dirname, '..');
@@ -150,7 +151,7 @@ async function runQuiz(page) {
   throw new Error('quiz did not finish');
 }
 
-test.describe('report-only CSP zero-violation walk', () => {
+test.describe('enforced CSP zero-violation walk', () => {
   let server = null;
   let port = 0;
   let siteDir = '';
@@ -226,8 +227,8 @@ test.describe('report-only CSP zero-violation walk', () => {
     try {
       const response = await boot(page, base);
       const headers = await response.allHeaders();
-      expect(headers['content-security-policy-report-only'], 'served report-only CSP').toBeTruthy();
-      expect(headers['content-security-policy'], 'no enforced CSP yet').toBeUndefined();
+      expect(headers['content-security-policy'], 'served enforced CSP').toBeTruthy();
+      expect(headers['content-security-policy-report-only'], 'no leftover report-only CSP').toBeUndefined();
       expect(headers['x-content-type-options']).toBe('nosniff');
       expect(headers['x-frame-options']).toBe('DENY');
       expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');

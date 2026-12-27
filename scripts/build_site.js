@@ -107,7 +107,7 @@ function resolveAuthDomain(configCode) {
 // Firebase Auth (popup/iframe flows) loads Google's gapi loader and one follow-up script from
 // apis.google.com. They are allowed by exact file / path prefix, never by the whole host, because
 // apis.google.com also serves endpoints that have been abused to bypass CSP allow-lists.
-// Observed violations (report-only): /js/api.js and /_/scs/abc-static/_/js/k=gapi...
+// Observed violations (during the report-only period): /js/api.js and /_/scs/abc-static/_/js/k=gapi...
 const GOOGLE_API_SCRIPT_SOURCES = [
   'https://apis.google.com/js/api.js',
   'https://apis.google.com/_/scs/abc-static/_/js/'
@@ -151,12 +151,12 @@ function injectCspIntoHeaders(headersText, policy) {
     }
   }
   const already = lines.slice(start, end).some((line) =>
-    /^\s*Content-Security-Policy-Report-Only\s*:/.test(line)
+    /^\s*Content-Security-Policy(?:-Report-Only)?\s*:/i.test(line)
   );
   if (already) {
-    throw new Error('_headers already contains a Content-Security-Policy-Report-Only header.');
+    throw new Error('_headers already contains a Content-Security-Policy or Content-Security-Policy-Report-Only header.');
   }
-  lines.splice(end, 0, '  Content-Security-Policy-Report-Only: ' + policy);
+  lines.splice(end, 0, '  Content-Security-Policy: ' + policy);
   return lines.join('\n');
 }
 
@@ -227,8 +227,9 @@ function buildSite(customSiteDir = null, options = {}) {
   fs.writeFileSync(path.join(targetDir, 'firebase-config.js'), configCode, 'utf8');
   console.log(`  ✓ Copied: firebase-config.js -> firebase-config.js (${firebase.apiKey ? 'apiKey injected' : 'placeholder kept'})`);
 
-  // 2c. Report-only CSP: hash the two inline scripts from the FINAL built index.html and
+  // 2c. ENFORCED CSP: hash the two inline scripts from the FINAL built index.html and
   // inject the policy into site/_headers. Hashes are never hand-pasted into the repository.
+  // (Stage history: shipped report-only in v1.51.2, enforced after a clean observation period.)
   const builtHtml = fs.readFileSync(path.join(targetDir, 'index.html'), 'utf8');
   const inlineScriptHashes = extractInlineScriptHashes(builtHtml);
   const authDomain = resolveAuthDomain(configCode);
@@ -236,7 +237,7 @@ function buildSite(customSiteDir = null, options = {}) {
   const headersPath = path.join(targetDir, '_headers');
   const headersText = fs.readFileSync(headersPath, 'utf8');
   fs.writeFileSync(headersPath, injectCspIntoHeaders(headersText, csp), 'utf8');
-  console.log(`  ✓ Generated report-only CSP (${inlineScriptHashes.length} inline script hashes) in _headers`);
+  console.log(`  ✓ Generated enforced CSP (${inlineScriptHashes.length} inline script hashes) in _headers`);
 
   // 3. Sync modules, vocabulary data, and vendor bundle
   const syncFiles = [
