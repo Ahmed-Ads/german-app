@@ -2,13 +2,13 @@
 /**
  * tests/csp_headers.test.js
  *
- * Security hardening 2 guards:
+ * Security hardening 2/3 guards:
  *  - the static Cloudflare Pages headers are present for every path;
  *  - the cache rules for /sw.js and /manifest.json are unchanged;
- *  - the report-only CSP is generated at build time from the FINAL built HTML;
+ *  - the ENFORCED CSP is generated at build time from the FINAL built HTML;
  *  - every inline <script> hash in the CSP equals a hash recomputed here;
  *  - script-src never contains 'unsafe-inline' / 'unsafe-eval';
- *  - no enforced CSP and no COOP are shipped.
+ *  - exactly one enforced CSP, no leftover report-only header, and no COOP are shipped.
  */
 import fs from 'fs';
 import os from 'os';
@@ -101,7 +101,7 @@ function setOf(tokens) {
   return new Set(tokens || []);
 }
 
-describe('Cloudflare Pages headers and report-only CSP', () => {
+describe('Cloudflare Pages headers and enforced CSP', () => {
   it('keeps the existing cache rules exactly', () => {
     expect(swRule, 'missing /sw.js header rule').toBeDefined();
     expect(manifestRule, 'missing /manifest.json header rule').toBeDefined();
@@ -126,19 +126,20 @@ describe('Cloudflare Pages headers and report-only CSP', () => {
     expect(rules.every((r) => getHeader(r, 'Cross-Origin-Opener-Policy') === undefined)).toBe(true);
   });
 
-  it('ships exactly one report-only CSP and no enforced CSP', () => {
+  it('ships exactly one ENFORCED CSP and no leftover report-only header', () => {
     const reportOnly = allRule.headers.filter(
       (h) => h.name.toLowerCase() === 'content-security-policy-report-only'
     );
     const enforced = allRule.headers.filter(
       (h) => h.name.toLowerCase() === 'content-security-policy'
     );
-    expect(reportOnly).toHaveLength(1);
-    expect(enforced).toHaveLength(0);
+    expect(enforced).toHaveLength(1);
+    expect(reportOnly).toHaveLength(0);
+    expect(rules.filter((r) => r !== allRule).every((r) => getHeader(r, 'Content-Security-Policy') === undefined)).toBe(true);
   });
 
   it('does not hand-paste the CSP or inline hashes into the repository _headers', () => {
-    expect(rootHeaders).not.toMatch(/^\s*Content-Security-Policy-Report-Only\s*:/m);
+    expect(rootHeaders).not.toMatch(/^\s*Content-Security-Policy(?:-Report-Only)?\s*:/im);
     expect(rootHeaders).not.toMatch(/'sha256-/);
   });
 
@@ -147,8 +148,8 @@ describe('Cloudflare Pages headers and report-only CSP', () => {
     const expectedHashes = inlineScriptHashes(html);
     expect(expectedHashes).toHaveLength(2);
 
-    const policy = getHeader(allRule, 'Content-Security-Policy-Report-Only');
-    expect(policy, 'missing report-only CSP').toBeTruthy();
+    const policy = getHeader(allRule, 'Content-Security-Policy');
+    expect(policy, 'missing enforced CSP').toBeTruthy();
     const directives = directivesOf(policy);
     const scriptSrc = directives.get('script-src');
     expect(scriptSrc, 'missing script-src').toBeDefined();
@@ -172,7 +173,7 @@ describe('Cloudflare Pages headers and report-only CSP', () => {
   });
 
   it('uses the documented directives and the exact Firebase/Google origins', () => {
-    const policy = getHeader(allRule, 'Content-Security-Policy-Report-Only');
+    const policy = getHeader(allRule, 'Content-Security-Policy');
     const d = directivesOf(policy);
     expect(new Set(d.keys())).toEqual(new Set([
       'default-src',
