@@ -46,7 +46,56 @@ const DATA_PATH = path.join(ROOT, 'data', 'categories.js');
    keeps the golden hashes valid while making every replay host-independent. */
 export const DEFAULT_NOW_MS = Date.UTC(2026, 0, 15, 10, 0, 0);
 export const HASH_CHARS = 16;
+/* Value hashes in the per-step storage log are 12 hex chars (48 bits), enough to
+   make accidental collisions negligible while keeping the expanded fixture
+   compact enough for the 2 MB cap. */
+export const VALUE_HASH_CHARS = 12;
 /* Pool/queue checkpoints are taken at the middle step and the last step of each session. */
+
+/* Stage 4b-2 effect-log encodings. These are deliberately compact strings so
+   the fixture records every step without becoming unreadable or oversized;
+   decodeNotifyLog/decodeStorageLog/decodeSeedLog turn them into objects. */
+export const SYNC_HOOK_TOKENS = Object.freeze({ notifyChange: 'n' });
+export const STORAGE_EVENT_CODES = Object.freeze({
+  A: Object.freeze({ target: 'appStorage', op: 'set' }),
+  R: Object.freeze({ target: 'appStorage', op: 'remove' }),
+  C: Object.freeze({ target: 'appStorage', op: 'clear' }),
+  W: Object.freeze({ target: 'window.storage', op: 'set' }),
+  L: Object.freeze({ target: 'localStorage', op: 'setItem' }),
+  D: Object.freeze({ target: 'localStorage', op: 'removeItem' }),
+  X: Object.freeze({ target: 'localStorage', op: 'clear' })
+});
+export const STORAGE_KEY_TOKENS = Object.freeze({
+  'german-arabic-progress-v1': 'p',
+  'german-arabic-stats-v1': 's',
+  'deutsch_starred_v1': 't',
+  'deutsch_srs_v1': 'r',
+  'deutsch_daily_goal_v1': 'g',
+  'deutsch_daily_goal_updated_at_v1': 'u',
+  'deutsch_schema_version': 'h',
+  'deutsch_last_backup_v1': 'b',
+  'deutsch_backup_reminder_dismissed_v1': 'k',
+  'kanz_ui_onboarded': 'o',
+  'kanz_ui_save_prompt': 'v',
+  'deutsch_voice_v1': 'c',
+  'deutsch_no_male_warned_v1': 'm',
+  'deutsch_offline_voice_warned_v1': 'w',
+  'deutsch_data_format_v1': 'd',
+  'deutsch_lern_v1': 'l',
+  'deutsch_stats_v1': 'q',
+  'deutsch_sync_enabled': 'e',
+  'deutsch_sync_first_merge_done_v1': 'f',
+  'deutsch_sync_dirty_v1': 'y',
+  'deutsch_sync_redirect_pending': 'j',
+  '__test_storage__': 'z'
+});
+export const SEED_MODE_TOKENS = Object.freeze({
+  mcq: 'm', written: 'w', article: 'a', plural: 'p', listen: 'l', conj: 'c'
+});
+const NOTIFY_TOKEN_TO_HOOK = Object.fromEntries(Object.entries(SYNC_HOOK_TOKENS).map(([hook, token]) => [token, hook]));
+const STORAGE_KEY_BY_TOKEN = Object.fromEntries(Object.entries(STORAGE_KEY_TOKENS).map(([key, token]) => [token, key]));
+const SEED_MODE_BY_TOKEN = Object.fromEntries(Object.entries(SEED_MODE_TOKENS).map(([mode, token]) => [token, mode]));
+const STORAGE_VALUE_HASH_RE = new RegExp('^[0-9a-f]{' + VALUE_HASH_CHARS + '}$');
 
 export const ENGINE_FUNCTIONS = [
   'coreCountFor',
@@ -153,19 +202,128 @@ export function shortHash(value) {
   return crypto.createHash('sha256').update(value, 'utf8').digest('hex').slice(0, HASH_CHARS);
 }
 
+export function emptyStepEffects() {
+  return { notify: [], storage: [], seeds: [] };
+}
+
+export function hashStoredValue(value) {
+  return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex').slice(0, VALUE_HASH_CHARS);
+}
+
+function storageKeyToken(key) {
+  const name = String(key);
+  const alias = STORAGE_KEY_TOKENS[name];
+  return alias !== undefined ? alias : '?' + encodeURIComponent(name) + ':';
+}
+
+export function encodeStorageEvent(code, key, value) {
+  const meta = STORAGE_EVENT_CODES[code];
+  if (!meta) throw new Error('engine-harness: unknown storage event code ' + code);
+  if (meta.op === 'clear') return code;
+  let token = code + storageKeyToken(key);
+  if (meta.op === 'set' || meta.op === 'setItem') token += hashStoredValue(value);
+  return token;
+}
+
+export function encodeNotifyEvents(hooks) {
+  return hooks.map((hook) => {
+    const token = SYNC_HOOK_TOKENS[hook];
+    if (!token) throw new Error('engine-harness: unknown sync hook ' + hook);
+    return token;
+  }).join('');
+}
+
+export function encodeSeedEvent(catId, mode, categoryIndexById) {
+  const idx = categoryIndexById.get(catId);
+  const modeToken = SEED_MODE_TOKENS[mode];
+  if (idx !== undefined && modeToken) return idx.toString(36) + modeToken;
+  return '?' + encodeURIComponent(String(catId)) + ':' + (modeToken || encodeURIComponent(String(mode)));
+}
+
+export function decodeNotifyLog(log) {
+  const order = [];
+  const counts = {};
+  for (const token of String(log || '')) {
+    const hook = NOTIFY_TOKEN_TO_HOOK[token];
+    if (!hook) throw new Error('engine-harness: bad notify token ' + JSON.stringify(token));
+    order.push(hook);
+    counts[hook] = (counts[hook] || 0) + 1;
+  }
+  return { order, counts };
+}
+
+export function decodeStorageLog(log) {
+  if (!log) return [];
+  return String(log).split(',').map((token) => {
+    const code = token[0];
+    const meta = STORAGE_EVENT_CODES[code];
+    if (!meta) throw new Error('engine-harness: bad storage event ' + JSON.stringify(token));
+    if (meta.op === 'clear') {
+      if (token.length !== 1) throw new Error('engine-harness: bad clear event ' + JSON.stringify(token));
+      return { code, target: meta.target, op: meta.op };
+    }
+    let rest = token.slice(1);
+    let key;
+    if (rest[0] === '?') {
+      const end = rest.indexOf(':');
+      if (end === -1) throw new Error('engine-harness: bad unknown-key event ' + JSON.stringify(token));
+      key = decodeURIComponent(rest.slice(1, end));
+      rest = rest.slice(end + 1);
+    } else {
+      key = STORAGE_KEY_BY_TOKEN[rest[0]];
+      if (key === undefined) throw new Error('engine-harness: bad key token in ' + JSON.stringify(token));
+      rest = rest.slice(1);
+    }
+    if (meta.op === 'set' || meta.op === 'setItem') {
+      if (!STORAGE_VALUE_HASH_RE.test(rest)) throw new Error('engine-harness: bad value hash in ' + JSON.stringify(token));
+      return { code, target: meta.target, op: meta.op, key, valueHash: rest };
+    }
+    if (rest !== '') throw new Error('engine-harness: trailing data in remove event ' + JSON.stringify(token));
+    return { code, target: meta.target, op: meta.op, key };
+  });
+}
+
+export function decodeSeedLog(log, categoryOrder) {
+  if (!log) return [];
+  return String(log).split(',').map((token) => {
+    if (token[0] === '?') {
+      const end = token.indexOf(':');
+      if (end === -1) throw new Error('engine-harness: bad seed event ' + JSON.stringify(token));
+      const catId = decodeURIComponent(token.slice(1, end));
+      const modeToken = token.slice(end + 1);
+      const mode = SEED_MODE_BY_TOKEN[modeToken];
+      if (!mode) throw new Error('engine-harness: bad seed mode in ' + JSON.stringify(token));
+      return { catId, mode };
+    }
+    const mode = SEED_MODE_BY_TOKEN[token[token.length - 1]];
+    const idxToken = token.slice(0, -1);
+    if (!mode || !/^[0-9a-z]+$/.test(idxToken)) throw new Error('engine-harness: bad seed event ' + JSON.stringify(token));
+    const idx = parseInt(idxToken, 36);
+    if (!Array.isArray(categoryOrder) || idx >= categoryOrder.length) {
+      throw new Error('engine-harness: seed category index out of range in ' + JSON.stringify(token));
+    }
+    return { catId: categoryOrder[idx], mode };
+  });
+}
+
 export function createEnv(options = {}) {
   const backend = options.backend || new Map();
   const seed = options.seed === undefined ? 1 : (options.seed >>> 0);
   const nowMs = options.nowMs === undefined ? DEFAULT_NOW_MS : options.nowMs;
   const mutation = options.mutation || null;
+  let activeEffects = options.effects || emptyStepEffects();
+
+  const recordStorage = (code, key, val) => {
+    activeEffects.storage.push(encodeStorageEvent(code, key, val));
+  };
 
   const sandbox = {};
   const appStorage = {
     get isFallback() { return false; },
     get(key) { return backend.has(key) ? backend.get(key) : null; },
-    set(key, val) { backend.set(key, String(val)); },
-    remove(key) { backend.delete(key); },
-    clear() { backend.clear(); },
+    set(key, val) { const s = String(val); recordStorage('A', key, s); backend.set(String(key), s); },
+    remove(key) { recordStorage('R', key); backend.delete(String(key)); },
+    clear() { recordStorage('C'); backend.clear(); },
     setHooks() {}
   };
 
@@ -195,8 +353,18 @@ export function createEnv(options = {}) {
       const v = backend.get(key);
       return v === undefined ? null : { value: v };
     },
-    set: async (key, val) => { backend.set(key, String(val)); }
+    set: async (key, val) => { recordStorage('W', key, val); backend.set(String(key), String(val)); }
   };
+  sandbox.localStorage = {
+    getItem(key) { const k = String(key); return backend.has(k) ? backend.get(k) : null; },
+    setItem(key, val) { recordStorage('L', key, val); backend.set(String(key), String(val)); },
+    removeItem(key) { recordStorage('D', key); backend.delete(String(key)); },
+    clear() { recordStorage('X'); backend.clear(); }
+  };
+  sandbox.syncManager = {};
+  for (const hook of Object.keys(SYNC_HOOK_TOKENS)) {
+    sandbox.syncManager[hook] = function () { activeEffects.notify.push(hook); };
+  }
 
   const timerQueue = new Map();
   let timerSeq = 0;
@@ -219,6 +387,7 @@ export function createEnv(options = {}) {
   const shared = sharedCategories();
   sandbox.CATEGORIES = shared.categories;
   sandbox.ORDERED_CATEGORIES = shared.ordered;
+  const categoryIndexById = new Map(shared.categories.map((c, i) => [c.id, i]));
 
   // 2. Key registry (real src/data/keys.js).
   const keysText = readUtf8(path.join(ROOT, 'src', 'data', 'keys.js'));
@@ -324,6 +493,20 @@ export function createEnv(options = {}) {
   }
   runCached('engine:functions', fnSource, 'extracted:engine-functions');
 
+  // 6b. Test-side spy for ensureProgress's read-with-write side effect: record
+  //     each newly seeded progress[catId][mode] entry in call order.
+  const originalEnsureProgress = sandbox.ensureProgress;
+  if (typeof originalEnsureProgress !== 'function') {
+    throw new Error('engine-harness: missing production ensureProgress');
+  }
+  sandbox.ensureProgress = function (catId, mode) {
+    const before = !!(sandbox.progress && sandbox.progress[catId] && sandbox.progress[catId][mode]);
+    const result = originalEnsureProgress.apply(this, arguments);
+    const after = !!(sandbox.progress && sandbox.progress[catId] && sandbox.progress[catId][mode]);
+    if (!before && after) activeEffects.seeds.push(encodeSeedEvent(catId, mode, categoryIndexById));
+    return result;
+  };
+
   const keys = run('({ PROGRESS_KEY, STATS_KEY, STARRED_KEY, SRS_KEY, DAILY_GOAL_KEY, DAILY_GOAL_UPDATED_AT_KEY })', 'engine:keys');
   const modes = run('PROGRESS_MODES.slice()', 'engine:modes');
 
@@ -346,6 +529,10 @@ export function createEnv(options = {}) {
       return run('Math.random()', 'engine:random');
     },
     nowMs() { return sandbox.__clock.now; },
+    setEffects(next) {
+      activeEffects = next || emptyStepEffects();
+    },
+    getEffects() { return activeEffects; },
     advanceDays(n) {
       sandbox.__clock.now += n * 86400000;
     },
@@ -670,16 +857,21 @@ export async function replaySession({ seed, ops, mutation = null, startNowMs = D
   let env = createEnv({ backend, seed, nowMs: startNowMs, mutation });
   const sessionState = { lastPick: new Map(), mastered: new Map() };
   const stateHashes = [];
+  const notify = [];
+  const storage = [];
+  const seeds = [];
   const states = captureStates ? [] : null;
   const poolHashes = {};
   let reloadCount = 0;
 
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i];
+    const effects = emptyStepEffects();
+    env.setEffects(effects);
     if (op === 'L') {
       await env.flushTimers();
       reloadCount++;
-      env = createEnv({ backend, seed: reloadSeed(seed, reloadCount), nowMs: env.nowMs(), mutation });
+      env = createEnv({ backend, seed: reloadSeed(seed, reloadCount), nowMs: env.nowMs(), mutation, effects });
       await env.call('loadProgress');
       await env.call('loadStats');
       await env.call('loadStarred');
@@ -690,7 +882,10 @@ export async function replaySession({ seed, ops, mutation = null, startNowMs = D
     }
     if (isCheckpoint(i, ops.length)) poolHashes[i] = hashPools(env);
     stateHashes.push(hashState(env));
+    notify.push(encodeNotifyEvents(effects.notify));
+    storage.push(effects.storage.join(','));
+    seeds.push(effects.seeds.join(','));
     if (captureStates) states.push(stateSnapshot(env));
   }
-  return { stateHashes, poolHashes, states };
+  return { stateHashes, poolHashes, states, notify, storage, seeds };
 }
