@@ -14,6 +14,7 @@ import MemorySyncAdapter from '../sync/memory_adapter.js';
 import SyncMergePolicy from '../sync/merge_policy.js';
 import { createRequire } from 'module';
 import { loadFunction } from './helpers/app-source.js';
+import { engineRuntimeSource } from './helpers/engine-modules.js';
 
 const require = createRequire(import.meta.url);
 const { STORAGE_RESET_KEYS } = require('../src/data/keys.js');
@@ -333,6 +334,7 @@ describe('Sync Upload Timing & Checkpoint Flush (8s debounce & dirty recovery)',
     const resetFn = new Function(
       'sandbox',
       `with(sandbox) {
+        ${engineRuntimeSource({ categories: '[]', modes: '[]', today: "''", adoptState: true })}
         ${resetCode}
         return resetAllProgress;
       }`

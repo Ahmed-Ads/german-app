@@ -112,7 +112,8 @@ export const ENGINE_FUNCTIONS = [
   'getDailyGoal', 'setDailyGoal', 'getTodayCount',
   'creditMasteryIfNew', 'applyResult', 'pickQuestionIndex',
   'reviewTotalQ', 'getVerbConjPool', 'selectConjSession', 'newConjState',
-  'computeConjMasteredCount', 'wordIsMastered', 'computeArticleMastery'
+  'computeConjMasteredCount', 'wordIsMastered', 'computeArticleMastery',
+  'mirrorGlobals'
 ];
 
 const readUtf8 = (file) => fs.readFileSync(file, 'utf8');
@@ -161,7 +162,7 @@ function engineModulePaths() {
   const engineDir = path.join(ROOT, 'src', 'engine');
   const files = getAppSourcePaths().files.filter((file) => path.dirname(file) === engineDir && file.endsWith('.js'));
   // Execute in browser script order: config, ids, answer, then any future modules.
-  const preferred = ['config.js', 'ids.js', 'answer.js'];
+  const preferred = ['config.js', 'ids.js', 'answer.js', 'state.js', 'index.js'];
   return files.slice().sort((a, b) => {
     const ai = preferred.indexOf(path.basename(a));
     const bi = preferred.indexOf(path.basename(b));
@@ -425,6 +426,10 @@ export function createEnv(options = {}) {
     runCached('engine-module:' + rel, text, rel);
   }
 
+  // 4b. Store adapter module (real src/data/engine-store.js).
+  const storeText = readUtf8(path.join(ROOT, 'src', 'data', 'engine-store.js'));
+  runCached('data:engine-store.js', storeText, 'src/data/engine-store.js');
+
   // 5. Deterministic clock and RNG inside the context.
   runCached('engine:fakes', `(function(){
     const RealDate = Date;
@@ -492,6 +497,18 @@ export function createEnv(options = {}) {
     }
   }
   runCached('engine:functions', fnSource, 'extracted:engine-functions');
+
+  // 6a. Instantiate the legacy store + engine skeleton and mirror the globals.
+  runCached('engine:setup', `(function(){
+    globalThis.legacyEngineStore = createLegacyEngineStore();
+    globalThis.legacyEngine = createEngine({
+      store: legacyEngineStore,
+      categories: CATEGORIES,
+      clock: { nowMs: function(){ return Date.now(); }, today: function(){ return todayStr(); } },
+      config: { progressModes: PROGRESS_MODES }
+    });
+    mirrorGlobals();
+  })();`, 'engine:setup');
 
   // 6b. Test-side spy for ensureProgress's read-with-write side effect: record
   //     each newly seeded progress[catId][mode] entry in call order.

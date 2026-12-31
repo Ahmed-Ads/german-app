@@ -10,6 +10,7 @@
  */
 import { createRequire } from 'module';
 import { loadBlock, loadFunctions } from './app-source.js';
+import { engineRuntimeSource } from './engine-modules.js';
 
 const require = createRequire(import.meta.url);
 const keys = require('../../src/data/keys.js');
@@ -205,6 +206,12 @@ export function createEngineSandbox(options = {}) {
     `let starredSet = new Set(${JSON.stringify(initialStarred)});`,
     `let srsStore = ${JSON.stringify(initialSrs)};`,
     `let dailyGoal = ${JSON.stringify(initialDailyGoal)};`,
+    engineRuntimeSource({
+      categories: 'CATEGORIES',
+      modes: 'PROGRESS_MODES',
+      today: 'todayStr()',
+      adoptState: true
+    }),
     loadFunctions([
       'todayStr',
       'arCount',
