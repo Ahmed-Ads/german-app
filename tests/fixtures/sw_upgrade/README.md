@@ -32,4 +32,10 @@ This directory contains static, committed fixtures used exclusively by `tests/sw
    - **Source Commit:** `d105c22` (main before Stage 4c, SW cache v41)
    - **Extraction Command:** `git show d105c22:sw.js > tests/fixtures/sw_upgrade/old_sw_v41.js`
    - **Key Signature:** Declares `const CACHE_NAME = 'deutsch-lernen-v41';`
-   - **Purpose:** Represents the genuine v41 Service Worker used by the v41 -> v42 upgrade scenario.
+   - **Purpose:** Represents the genuine v41 Service Worker used by the v41 -> current upgrade scenario.
+
+6. **`old_sw_v42.js`**
+   - **Source Commit:** `a17b42c` (Stage 4c complete, SW cache v42)
+   - **Extraction Command:** `git show a17b42c:sw.js > tests/fixtures/sw_upgrade/old_sw_v42.js`
+   - **Key Signature:** Declares `const CACHE_NAME = 'deutsch-lernen-v42';`
+   - **Purpose:** Represents the genuine v42 Service Worker used by the v42 -> v43 upgrade scenario.

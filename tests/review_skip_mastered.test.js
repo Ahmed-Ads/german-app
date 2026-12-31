@@ -105,7 +105,7 @@ function makeSandbox(initialSrs = {}) {
     loadFunction('learnedPool'),
     loadFunction('difficultPool'),
     loadFunction('validateBackupData'),
-    engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: 'todayStr()', adoptState: true })
+    engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: 'todayStr()', adoptState: true, coreDeps: false })
   ].join('\n');
 
   const factory = new Function(
@@ -118,7 +118,7 @@ function makeSandbox(initialSrs = {}) {
     `${code}
     return {
       getSrs: () => srsStore,
-      setSrs: (value) => { srsStore = value; },
+      setSrs: (value) => { srsStore = value; legacyEngine.state.srs = value; mirrorGlobals(); },
       setExState: (value) => { exState = value; },
       allSkippedMessageHtml,
       loadSrs,

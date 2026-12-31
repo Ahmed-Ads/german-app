@@ -92,17 +92,19 @@
 <script src="sync/firebase_adapter.js"></script>
 <script src="sync/sync_manager.js"></script>
 <script src="data/categories.js"></script>
-<script src="src/core/dates.js?v=42"></script>
-<script src="src/core/text.js?v=42"></script>
-<script src="src/core/srs-pure.js?v=42"></script>
-<script src="src/data/keys.js?v=42"></script>
-<script src="src/data/storage-port.js?v=42"></script>
-<script src="src/engine/config.js?v=42"></script>
-<script src="src/engine/ids.js?v=42"></script>
-<script src="src/engine/answer.js?v=42"></script>
-<script src="src/engine/state.js?v=42"></script>
-<script src="src/data/engine-store.js?v=42"></script>
-<script src="src/engine/index.js?v=42"></script>
+<script src="src/core/dates.js?v=43"></script>
+<script src="src/core/text.js?v=43"></script>
+<script src="src/core/srs-pure.js?v=43"></script>
+<script src="src/data/keys.js?v=43"></script>
+<script src="src/data/storage-port.js?v=43"></script>
+<script src="src/engine/config.js?v=43"></script>
+<script src="src/engine/ids.js?v=43"></script>
+<script src="src/engine/answer.js?v=43"></script>
+<script src="src/engine/state.js?v=43"></script>
+<script src="src/engine/srs.js?v=43"></script>
+<script src="src/engine/starred.js?v=43"></script>
+<script src="src/data/engine-store.js?v=43"></script>
+<script src="src/engine/index.js?v=43"></script>
 <script>
 /* ======================= FIREBASE BUNDLE LAZY LOADER ======================= */
 let _firebaseBundlePromise = null;
@@ -7334,26 +7336,17 @@ function saveStarredSoon(){
   legacyEngineStore.saveStarred(starredSet);
 }
 function isStarred(catId, target){
-  const wid = resolveWordId(catId, target);
-  if(wid && starredSet.has(wid)) return true;
-  return false;
+  return legacyEngine.queries.isStarred(catId, target);
 }
 function toggleStar(catId, target){
-  const wid = resolveWordId(catId, target);
-  if(!wid) return false;
-
-  if(starredSet.has(wid)){
-    starredSet.delete(wid);
-    saveStarredSoon();
-    if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
-    showToast('تمت إزالة الكلمة من المميزة ⭐');
-    return false;
-  } else {
-    starredSet.add(wid);
-    saveStarredSoon();
-    if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
+  const active = legacyEngine.commands.toggleStar(catId, target);
+  if(active === null) return false;
+  if(active){
     showToast('تمت إضافة الكلمة إلى المفضلة ⭐');
     return true;
+  } else {
+    showToast('تمت إزالة الكلمة من المميزة ⭐');
+    return false;
   }
 }
 function toggleStarFeedback(catId, idx, btn){
@@ -7367,15 +7360,7 @@ function toggleStarFeedback(catId, idx, btn){
   }
 }
 function starredPool(){
-  const pool = [];
-  CATEGORIES.forEach(c => {
-    c.words.forEach((w, idx) => {
-      if(w.id && starredSet.has(w.id)){
-        pool.push({ catId: c.id, cat: c, idx, word: w });
-      }
-    });
-  });
-  return pool;
+  return legacyEngine.queries.starredPool();
 }
 
 /* ---------- Leitner Spaced Repetition System (SRS) ---------- */
@@ -7390,92 +7375,22 @@ function saveSrsSoon(){
   legacyEngineStore.saveSrs(srsStore);
 }
 function isMastered(wid){
-  return isMasteredRecord(srsStore[wid]);
+  return legacyEngine.queries.isMastered(wid);
 }
 function masteredSrsEntries(){
-  const out = [];
-  CATEGORIES.forEach(c => {
-    (c.words || []).forEach((w, idx) => {
-      if(w && w.id && isMastered(w.id)) out.push({ catId:c.id, cat:c, idx, word:w });
-    });
-  });
-  return out;
+  return legacyEngine.queries.masteredSrsEntries();
 }
 function setMastered(catId, idx){
-  const wid = resolveWordId(catId, idx);
-  if(!wid) return null;
-  const prev = srsStore[wid]
-    ? { box:srsStore[wid].box, lastDate:srsStore[wid].lastDate, nextDate:srsStore[wid].nextDate }
-    : null;
-  srsStore[wid] = { box:4, lastDate:todayStr(), nextDate:'9999-12-31' };
-  saveSrsSoon();
-  if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
-  return prev;
+  return legacyEngine.commands.setMastered(catId, idx);
 }
 function restoreMastered(wid, prev, opts){
-  if(!wid) return;
-  const fromList = !!(opts && opts.fromList);
-  if(prev && typeof prev === 'object'){
-    srsStore[wid] = { box:prev.box, lastDate:prev.lastDate, nextDate:prev.nextDate };
-  } else if(fromList){
-    // Restore from the Progress > «كلمات أتقنتها» list. mergeSrs unions keys, so
-    // deleting the key would let a cloud copy resurrect it. This record uses the
-    // same lastDate and box 4 as the mastered sentinel but a due-today nextDate:
-    // under the unchanged mergeSrs a same-day tie (same lastDate, same box) is won
-    // by the earlier nextDate, so it beats the mastered record. It is not
-    // "mastered" because nextDate is not '9999-12-31', and it is due today.
-    const now = todayStr();
-    srsStore[wid] = { box:4, lastDate:now, nextDate:now };
-  } else {
-    // Toast undo with no prior record: a due-now box-0 record wins the lastDate
-    // merge and is immediately reviewable.
-    const now = todayStr();
-    srsStore[wid] = { box:0, lastDate:now, nextDate:now };
-  }
-  saveSrsSoon();
-  if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
+  legacyEngine.commands.restoreMastered(wid, prev, opts);
 }
 function updateSrs(catId, target, ok, mode){
-  // Recognition-only successes (multiple choice, or the self-rated flashcard "I know it") can
-  // bring a new or lapsed word into box 1 but never push it further: only typed recall,
-  // listening, article/plural/conjugation practice can advance a word to the longer intervals.
-  // (kept inside the function so the function stays self-contained)
-  const recognitionModes = ['mcq', 'flashcard'];
-  const wid = resolveWordId(catId, target);
-  if(!wid) return;
-  const now = todayStr();
-  const rec = srsStore[wid] || { box: 0, lastDate: now, nextDate: now };
-  if(ok && isMasteredRecord(rec)) return;
-  if(ok){
-    if(recognitionModes.includes(mode)){
-      if((rec.box || 0) >= 1) return;
-      rec.box = 1;
-    } else {
-      rec.box = Math.min((rec.box || 0) + 1, SRS_INTERVALS.length - 1);
-    }
-  } else {
-    // a miss moves the word back one box (not all the way to the start)
-    rec.box = Math.max((rec.box || 0) - 1, 0);
-  }
-  const interval = SRS_INTERVALS[rec.box];
-  rec.lastDate = now;
-  rec.nextDate = addDaysToStr(now, interval);
-  srsStore[wid] = rec;
-  saveSrsSoon();
-  if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
+  legacyEngine.commands.updateSrs(catId, target, ok, mode);
 }
 function srsDuePool(){
-  const now = todayStr();
-  const pool = [];
-  CATEGORIES.forEach(c => {
-    c.words.forEach((w, idx) => {
-      const rec = w.id && srsStore[w.id];
-      if(rec && rec.nextDate && rec.nextDate <= now){
-        pool.push({ catId: c.id, cat: c, idx, word: w, box: rec.box + 1 });
-      }
-    });
-  });
-  return pool;
+  return legacyEngine.queries.srsDuePool();
 }
 
 /* ---------- Daily Goal ---------- */

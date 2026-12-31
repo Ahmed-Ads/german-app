@@ -5,10 +5,10 @@
  * CATEGORIES is resolved lazily at call time; nothing is read at load time.
  */
 
-function resolveWordId(catId, target){
+function resolveWordIdIn(categories, catId, target){
   if(!target && target !== 0) return null;
   const actualCatId = catId || (typeof target === 'string' && target.includes('.') ? target.split('.')[0] : null);
-  const cat = CATEGORIES.find(c => c.id === actualCatId);
+  const cat = categories.find(c => c.id === actualCatId);
   if(!cat || !Array.isArray(cat.words)) return null;
 
   if(typeof target === 'object' && target !== null && target.id){
@@ -36,6 +36,10 @@ function resolveWordId(catId, target){
   return null;
 }
 
+function resolveWordId(catId, target){
+  return resolveWordIdIn(CATEGORIES, catId, target);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { resolveWordId };
+  module.exports = { resolveWordId, resolveWordIdIn };
 }

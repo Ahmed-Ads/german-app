@@ -1,7 +1,8 @@
 /*!
  * src/engine/index.js - learning-engine composition root (Stage 4c skeleton).
  * Classic script: top-level declarations are globals for the inline app script.
- * Stage 4c exposes state + hydration only; commands/queries/events arrive later.
+ * Stage 4c exposed state + hydration; Stage 4d adds the SRS/starred commands
+ * and queries through the injected store and clock.
  */
 
 function createEngine(options){
@@ -17,6 +18,20 @@ function createEngine(options){
   const hydrateStatsFn = hydrateStats;
   const hydrateStarredFn = hydrateStarred;
   const hydrateSrsFn = hydrateSrs;
+
+  function nowToday(){
+    return typeof clock.today === 'function' ? clock.today() : '';
+  }
+
+  function persistSrs(){
+    if(store && typeof store.saveSrs === 'function') store.saveSrs(state.srs);
+    if(store && typeof store.notifyChange === 'function') store.notifyChange();
+  }
+
+  function persistStarred(){
+    if(store && typeof store.saveStarred === 'function') store.saveStarred(state.starred);
+    if(store && typeof store.notifyChange === 'function') store.notifyChange();
+  }
 
   function subscribe(fn){
     if(typeof fn !== 'function') return function(){};
@@ -64,6 +79,48 @@ function createEngine(options){
     };
   }
 
+  const commands = {
+    updateSrs(catId, target, ok, mode){
+      const changed = srsUpdate(state, categories, nowToday(), catId, target, ok, mode);
+      if(changed) persistSrs();
+    },
+    setMastered(catId, idx){
+      if(!resolveWordIdIn(categories, catId, idx)) return null;
+      const prev = srsSetMastered(state, categories, nowToday(), catId, idx);
+      persistSrs();
+      return prev;
+    },
+    restoreMastered(wid, prev, opts){
+      if(!wid) return;
+      srsRestoreMastered(state, nowToday(), wid, prev, opts);
+      persistSrs();
+    },
+    toggleStar(catId, target){
+      if(!resolveWordIdIn(categories, catId, target)) return null;
+      const active = starredToggle(state, categories, catId, target);
+      persistStarred();
+      return active;
+    }
+  };
+
+  const queries = {
+    isStarred(catId, target){
+      return starredIsStarred(state, categories, catId, target);
+    },
+    starredPool(){
+      return starredPoolEntries(state, categories);
+    },
+    isMastered(wid){
+      return srsIsMastered(state, wid);
+    },
+    masteredSrsEntries(){
+      return srsMasteredEntries(state, categories);
+    },
+    srsDuePool(){
+      return srsDuePoolEntries(state, categories, nowToday());
+    }
+  };
+
   return {
     state,
     store,
@@ -73,6 +130,8 @@ function createEngine(options){
     config,
     subscribe,
     emit,
+    commands,
+    queries,
     hydrateProgress: hydrateProgressState,
     hydrateStats: hydrateStatsState,
     hydrateStarred: hydrateStarredState,

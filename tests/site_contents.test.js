@@ -112,6 +112,8 @@ describe('Site Build & Distribution Integrity (site/)', () => {
       'src/engine/ids.js',
       'src/engine/answer.js',
       'src/engine/state.js',
+      'src/engine/srs.js',
+      'src/engine/starred.js',
       'src/data/engine-store.js',
       'src/engine/index.js',
       'vendor/firebase-sync.bundle.js',

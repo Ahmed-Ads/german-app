@@ -9,7 +9,7 @@
  * daily goal and reset.
  */
 import { createRequire } from 'module';
-import { loadBlock, loadFunctions } from './app-source.js';
+import { loadBlock, loadFunction, loadFunctions } from './app-source.js';
 import { engineRuntimeSource } from './engine-modules.js';
 
 const require = createRequire(import.meta.url);
@@ -198,6 +198,10 @@ export function createEngineSandbox(options = {}) {
     `const DAILY_GOAL_UPDATED_AT_KEY = 'deutsch_daily_goal_updated_at_v1';`,
     `const PROGRESS_MODES = ['mcq', 'written', 'article', 'plural', 'listen', 'conj'];`,
     loadBlock('const AR_COUNTED = {', '};'),
+    loadBlock('const SRS_INTERVALS =', ';'),
+    loadFunction('addDaysToStr'),
+    loadFunction('isMasteredRecord'),
+    loadFunction('resolveWordId'),
     `let progress = ${JSON.stringify(initialProgress)};`,
     `let progressReady = ${initialProgressReady ? 'true' : 'false'};`,
     `let saveTimer = null;`,
@@ -210,7 +214,8 @@ export function createEngineSandbox(options = {}) {
       categories: 'CATEGORIES',
       modes: 'PROGRESS_MODES',
       today: 'todayStr()',
-      adoptState: true
+      adoptState: true,
+      coreDeps: false
     }),
     loadFunctions([
       'todayStr',
@@ -227,13 +232,24 @@ export function createEngineSandbox(options = {}) {
       'setDailyGoalUpdatedAt',
       'getDailyGoal',
       'setDailyGoal',
-      'resetAllProgress'
+      'resetAllProgress',
+      'updateSrs',
+      'setMastered',
+      'restoreMastered',
+      'isMastered',
+      'masteredSrsEntries',
+      'srsDuePool',
+      'isStarred',
+      'toggleStar',
+      'starredPool'
     ]),
     `return {
       loadProgress, loadStats, loadStarred, loadSrs,
       saveProgressSoon, saveStatsSoon, saveStarredSoon, saveSrsSoon,
       getDailyGoal, getDailyGoalUpdatedAt, setDailyGoalUpdatedAt, setDailyGoal,
       resetAllProgress,
+      updateSrs, setMastered, restoreMastered, isMastered, masteredSrsEntries, srsDuePool,
+      isStarred, toggleStar, starredPool,
       getProgress: () => progress,
       setProgress: (v) => { progress = v; },
       getProgressReady: () => progressReady,

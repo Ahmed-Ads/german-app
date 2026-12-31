@@ -1,6 +1,6 @@
 // Service Worker for Kanz PWA
-// Cache Version: v42 (Stage 4c: engine skeleton, state hydration and store adapter)
-const CACHE_NAME = 'deutsch-lernen-v42';
+// Cache Version: v43 (Stage 4d: SRS, mastery and starred engine commands)
+const CACHE_NAME = 'deutsch-lernen-v43';
 
 // Critical precache assets: Service Worker installation MUST fail if any of these cannot be cached,
 // ensuring the previous Service Worker remains active and clients are not left in a broken state.
@@ -14,17 +14,19 @@ const CRITICAL_ASSETS = [
   './fonts/fonts.css',
   './fonts/plex-arabic-400.woff2',
   './fonts/plex-latin-400.woff2',
-  './src/core/dates.js?v=42',
-  './src/core/text.js?v=42',
-  './src/core/srs-pure.js?v=42',
-  './src/data/keys.js?v=42',
-  './src/data/storage-port.js?v=42',
-  './src/engine/config.js?v=42',
-  './src/engine/ids.js?v=42',
-  './src/engine/answer.js?v=42',
-  './src/engine/state.js?v=42',
-  './src/data/engine-store.js?v=42',
-  './src/engine/index.js?v=42'
+  './src/core/dates.js?v=43',
+  './src/core/text.js?v=43',
+  './src/core/srs-pure.js?v=43',
+  './src/data/keys.js?v=43',
+  './src/data/storage-port.js?v=43',
+  './src/engine/config.js?v=43',
+  './src/engine/ids.js?v=43',
+  './src/engine/answer.js?v=43',
+  './src/engine/state.js?v=43',
+  './src/engine/srs.js?v=43',
+  './src/engine/starred.js?v=43',
+  './src/data/engine-store.js?v=43',
+  './src/engine/index.js?v=43'
 ];
 
 // Optional assets: Fonts, icons, and sync modules are cached defensively. If any fails to download,
