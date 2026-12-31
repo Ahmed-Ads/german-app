@@ -18,6 +18,7 @@ import vm from 'vm';
 import SyncMergePolicy from '../sync/merge_policy.js';
 import { validateBackupData } from './unit_fixes.test.js';
 import { loadFunction } from './helpers/app-source.js';
+import { engineRuntimeSource } from './helpers/engine-modules.js';
 
 import { execSync } from 'child_process';
 const categoriesJson = execSync(`node "${path.join(__dirname, '../scripts/extract_categories_ast.js')}"`, { encoding: 'utf8' });
@@ -543,8 +544,10 @@ describe('Runtime Double-Key Absence & Property Test (DO 2 & 5d)', () => {
   function createRuntimeContext() {
     const code = `
       let progress = {};
+      let stats = { lastDate: null, current: 0, longest: 0, totalAnswered: 0, totalCorrect: 0, todayCount: 0 };
       let starredSet = new Set();
       let srsStore = {};
+      let dailyGoal = 20;
       const PROGRESS_MODES = ["mcq", "written", "article", "plural", "listen"];
       const UNLOCK_STEP = 5;
       const SRS_INTERVALS = [1, 3, 7, 14, 30];
@@ -563,6 +566,7 @@ describe('Runtime Double-Key Absence & Property Test (DO 2 & 5d)', () => {
       ${extractFn("toggleStar")}
       ${extractFn("isMasteredRecord")}
       ${extractFn("updateSrs")}
+      ${engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: 'todayStr()', adoptState: true, coreDeps: false })}
 
       return {
         getProgress: () => progress,

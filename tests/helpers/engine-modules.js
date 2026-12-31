@@ -13,7 +13,10 @@ import { loadFunction } from './app-source.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export const ENGINE_RUNTIME_FILES = [
+  'src/engine/ids.js',
   'src/engine/state.js',
+  'src/engine/srs.js',
+  'src/engine/starred.js',
   'src/data/engine-store.js',
   'src/engine/index.js'
 ];
@@ -35,7 +38,18 @@ export function engineRuntimeSource(options = {}) {
   const categories = options.categories || '[]';
   const modes = options.modes || '[]';
   const today = options.today || "''";
-  const lines = [
+  const lines = [];
+  if (options.coreDeps !== false) {
+    const srsPure = fs.readFileSync(path.join(ROOT, 'src', 'core', 'srs-pure.js'), 'utf8');
+    const intervals = srsPure.match(/const SRS_INTERVALS = [^\n]+;/);
+    if (!intervals) throw new Error('Could not find SRS_INTERVALS in src/core/srs-pure.js');
+    lines.push(
+      intervals[0],
+      loadFunction('isMasteredRecord'),
+      loadFunction('addDaysToStr')
+    );
+  }
+  lines.push(
     readEngineRuntimeSource(),
     `const legacyEngineStore = createLegacyEngineStore();`,
     `const legacyEngine = createEngine({`,
@@ -45,7 +59,7 @@ export function engineRuntimeSource(options = {}) {
     `  config: { progressModes: ${modes} }`,
     `});`,
     loadFunction('mirrorGlobals')
-  ];
+  );
   if (options.adoptState) {
     lines.push(
       `legacyEngine.state.progress = (typeof progress !== 'undefined' ? progress : {});`,

@@ -280,6 +280,99 @@ describe('source contract: Stage 4c engine state mirrors', () => {
   });
 });
 
+describe('source contract: Stage 4d SRS and starred engine commands', () => {
+  const html = () => readRepoFile('index.html');
+  const srsModule = () => readRepoFile('src/engine/srs.js');
+  const starredModule = () => readRepoFile('src/engine/starred.js');
+  const engineRoot = () => readRepoFile('src/engine/index.js');
+
+  function fnBlock(text, name, nextName) {
+    const start = text.indexOf(`function ${name}(`);
+    expect(start, `${name} wrapper is missing`).toBeGreaterThanOrEqual(0);
+    const endToken = nextName.startsWith('/*') ? nextName : `function ${nextName}(`;
+    const end = text.indexOf(endToken, start + 1);
+    expect(end, `${nextName} wrapper is missing`).toBeGreaterThan(start);
+    return text.slice(start, end);
+  }
+
+  it('index.html loads the pure SRS/starred modules at v43 before the store and composition root', () => {
+    const text = html();
+    assertContains(text, '<script src="src/engine/srs.js?v=43"></script>', 'srs.js script tag missing');
+    assertContains(text, '<script src="src/engine/starred.js?v=43"></script>', 'starred.js script tag missing');
+    const srsTag = text.indexOf('src/engine/srs.js?v=43');
+    const starredTag = text.indexOf('src/engine/starred.js?v=43');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=43');
+    const rootTag = text.indexOf('src/engine/index.js?v=43');
+    expect(srsTag).toBeLessThan(starredTag);
+    expect(starredTag).toBeLessThan(storeTag);
+    expect(storeTag).toBeLessThan(rootTag);
+  });
+
+  it('the nine legacy wrappers stay in index.html and delegate to legacyEngine commands/queries', () => {
+    const text = html();
+    const wrappers = [
+      ['isStarred', 'toggleStar', 'return legacyEngine.queries.isStarred(catId, target);'],
+      ['toggleStar', 'toggleStarFeedback', 'const active = legacyEngine.commands.toggleStar(catId, target);'],
+      ['starredPool', '/* ---------- Leitner Spaced Repetition System (SRS) ---------- */', 'return legacyEngine.queries.starredPool();'],
+      ['isMastered', 'masteredSrsEntries', 'return legacyEngine.queries.isMastered(wid);'],
+      ['masteredSrsEntries', 'setMastered', 'return legacyEngine.queries.masteredSrsEntries();'],
+      ['setMastered', 'restoreMastered', 'return legacyEngine.commands.setMastered(catId, idx);'],
+      ['restoreMastered', 'updateSrs', 'legacyEngine.commands.restoreMastered(wid, prev, opts);'],
+      ['updateSrs', 'srsDuePool', 'legacyEngine.commands.updateSrs(catId, target, ok, mode);'],
+      ['srsDuePool', '/* ---------- Daily Goal ---------- */', 'return legacyEngine.queries.srsDuePool();']
+    ];
+    for (const [name, next, delegation] of wrappers) {
+      const block = fnBlock(text, name, next);
+      expect(block, `${name} must delegate to legacyEngine`).toContain(delegation);
+      expect(block, `${name} wrapper must not save directly`).not.toMatch(/saveSrs|saveStarred|saveSrsSoon|saveStarredSoon|notifyChange/);
+    }
+  });
+
+  it('toggleStar keeps save -> notify inside the command and shows the exact toast after it in the wrapper', () => {
+    const text = html();
+    const block = fnBlock(text, 'toggleStar', 'toggleStarFeedback');
+    const commandIdx = block.indexOf('legacyEngine.commands.toggleStar(catId, target)');
+    const addIdx = block.indexOf('showToast(');
+    expect(commandIdx, 'toggleStar must call the engine command first').toBeGreaterThanOrEqual(0);
+    expect(addIdx, 'toggleStar must still show a toast').toBeGreaterThan(commandIdx);
+    assertContains(block, "showToast('تمت إضافة الكلمة إلى المفضلة ⭐');", "star-added toast changed");
+    assertContains(block, "showToast('تمت إزالة الكلمة من المميزة ⭐');", "star-removed toast changed");
+    const root = engineRoot();
+    assertContains(root, 'if(store && typeof store.saveSrs === \'function\') store.saveSrs(state.srs);\n    if(store && typeof store.notifyChange === \'function\') store.notifyChange();',
+      'SRS save must precede notifyChange');
+    assertContains(root, 'if(store && typeof store.saveStarred === \'function\') store.saveStarred(state.starred);\n    if(store && typeof store.notifyChange === \'function\') store.notifyChange();',
+      'starred save must precede notifyChange');
+  });
+
+  it('engine commands persist only when a mutation is actually performed', () => {
+    const root = engineRoot();
+    assertContains(root, 'const changed = srsUpdate(state, categories, nowToday(), catId, target, ok, mode);\n      if(changed) persistSrs();',
+      'updateSrs must save/notify only when state changed');
+    assertContains(root, 'if(!wid) return;\n      srsRestoreMastered(state, nowToday(), wid, prev, opts);\n      persistSrs();',
+      'restoreMastered must no-op on falsy wid before saving');
+    assertContains(root, 'const active = starredToggle(state, categories, catId, target);\n      persistStarred();\n      return active;',
+      'toggleStar command must persist and return the toggled state');
+  });
+
+  it('the new pure modules never touch DOM, window, storage or Date', () => {
+    for (const [label, text] of [['src/engine/srs.js', srsModule()], ['src/engine/starred.js', starredModule()]]) {
+      for (const forbidden of ['window.', 'document.', 'localStorage', 'appStorage', 'new Date', 'Date.now', 'showToast(', 'render(']) {
+        expect(text, `${label} must not reference ${forbidden}`).not.toContain(forbidden);
+      }
+    }
+  });
+
+  it('engine index exposes all nine command/query methods', () => {
+    const root = engineRoot();
+    for (const name of ['updateSrs', 'setMastered', 'restoreMastered', 'toggleStar']) {
+      expect(root, `engine commands.${name} missing`).toContain(`${name}(`);
+    }
+    for (const name of ['isStarred', 'starredPool', 'isMastered', 'masteredSrsEntries', 'srsDuePool']) {
+      expect(root, `engine queries.${name} missing`).toContain(`${name}(`);
+    }
+  });
+});
+
 describe('source contract: service worker assets', () => {
   it('CACHE_NAME keeps its naming scheme and never goes below v37', () => {
     const sw = readRepoFile('sw.js');
