@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import { loadFunction } from './helpers/app-source.js';
+import { engineRuntimeSource } from './helpers/engine-modules.js';
 
 const require = createRequire(import.meta.url);
 const { STORAGE_RESET_KEYS } = require('../src/data/keys.js');
@@ -76,6 +77,7 @@ describe('M2 - resetAllProgress cloud sync and stamp key cleanup', () => {
       'srsStore',
       'dailyGoal',
       `
+      ${engineRuntimeSource({ categories: '[]', modes: '[]', today: "''", adoptState: true })}
       return async function runReset() {
         ${resetCode}
         return await resetAllProgress();

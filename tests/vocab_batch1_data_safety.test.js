@@ -19,6 +19,7 @@ import path from 'path';
 import vm from 'vm';
 import { execSync } from 'child_process';
 import { loadFunction } from './helpers/app-source.js';
+import { engineRuntimeSource } from './helpers/engine-modules.js';
 import SyncMergePolicy from '../sync/merge_policy.js';
 import { SyncManager } from '../sync/sync_manager.js';
 import MemorySyncAdapter from '../sync/memory_adapter.js';
@@ -75,6 +76,7 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
           const PROGRESS_KEY = 'deutsch_progress_v1';
           const PROGRESS_MODES = ["mcq", "written", "article", "plural", "listen"];
           const window = { storage: mockStorage };
+          ${engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: "''", adoptState: true })}
           ${extractFn('loadProgress')}
           await loadProgress();
           return progress;
@@ -114,6 +116,7 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
           const STARRED_KEY = 'deutsch_starred_v1';
           const appStorage = { get: (k) => mockLocalStorage.getItem(k) };
           const window = { localStorage: mockLocalStorage };
+          ${engineRuntimeSource({ categories: 'CATEGORIES', modes: '[]', today: "''", adoptState: true })}
           ${extractFn('loadStarred')}
           await loadStarred();
           return Array.from(starredSet);
@@ -146,6 +149,7 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
           const SRS_KEY = 'deutsch_srs_v1';
           const appStorage = { get: (k) => mockLocalStorage.getItem(k) };
           const window = { localStorage: mockLocalStorage };
+          ${engineRuntimeSource({ categories: 'CATEGORIES', modes: '[]', today: 'todayStr()', adoptState: true })}
           ${extractFn('loadSrs')}
           await loadSrs();
           return srsStore;
@@ -512,6 +516,7 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
         function saveStats() {}
         function saveDailyGoal() {}
 
+        ${engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: "'2026-10-18'", adoptState: true })}
         ${extractFn('validateBackupData')}
         ${extractFn('importBackup')}
 
@@ -649,6 +654,7 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
         function saveStats() {}
         function saveDailyGoal() {}
 
+        ${engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: "'2026-10-18'", adoptState: true })}
         ${extractFn('validateBackupData')}
         ${extractFn('importBackup')}
 

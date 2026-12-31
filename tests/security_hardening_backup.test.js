@@ -6,6 +6,7 @@ import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import { loadFunction, extractFunction } from './helpers/app-source.js';
+import { engineRuntimeSource } from './helpers/engine-modules.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -91,11 +92,13 @@ function makeImportSandbox(opts) {
     state
   };
   vm.createContext(sandbox);
+  vm.runInContext(engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: "'2026-01-15'", adoptState: true }), sandbox);
   vm.runInContext(opts.validateCode + '\n' + opts.importCode, sandbox);
   return sandbox;
 }
 
 function resetImportSandbox(sb) {
+  vm.runInContext('legacyEngine.reset(); mirrorGlobals();', sb);
   sb.progress = {};
   sb.stats = {};
   sb.starredSet = new Set();

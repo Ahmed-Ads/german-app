@@ -254,6 +254,9 @@ function buildSite(customSiteDir = null, options = {}) {
     { src: 'src/engine/config.js', dest: 'src/engine/config.js' },
     { src: 'src/engine/ids.js', dest: 'src/engine/ids.js' },
     { src: 'src/engine/answer.js', dest: 'src/engine/answer.js' },
+    { src: 'src/engine/state.js', dest: 'src/engine/state.js' },
+    { src: 'src/data/engine-store.js', dest: 'src/data/engine-store.js' },
+    { src: 'src/engine/index.js', dest: 'src/engine/index.js' },
     { src: 'vendor/firebase-sync.bundle.js', dest: 'vendor/firebase-sync.bundle.js' }
   ];
   for (const item of syncFiles) {

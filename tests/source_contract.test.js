@@ -203,6 +203,83 @@ describe('source contract: firestore.rules bounds', () => {
   });
 });
 
+describe('source contract: Stage 4c engine state mirrors', () => {
+  const html = () => readRepoFile('index.html');
+
+  function mirrorBlock(text) {
+    const start = text.indexOf('function mirrorGlobals(){');
+    expect(start, 'mirrorGlobals() helper is missing from index.html').toBeGreaterThanOrEqual(0);
+    const end = text.indexOf('\n}', start);
+    expect(end, 'mirrorGlobals() helper is not closed').toBeGreaterThan(start);
+    return { start, end: end + 2, block: text.slice(start, end + 2) };
+  }
+
+  it('mirrorGlobals assigns the four learning-state globals from engine.state', () => {
+    const { block } = mirrorBlock(html());
+    for (const [globalName, stateProp] of [
+      ['progress', 'progress'],
+      ['stats', 'stats'],
+      ['starredSet', 'starred'],
+      ['srsStore', 'srs']
+    ]) {
+      expect(block, `mirrorGlobals must mirror ${globalName} from engine.state.${stateProp}`)
+        .toContain(`${globalName} = legacyEngine.state.${stateProp};`);
+    }
+  });
+
+  it('no direct reassignment of progress/stats/starredSet/srsStore outside mirrorGlobals', () => {
+    const text = html();
+    const { start, end } = mirrorBlock(text);
+    const outside = text.slice(0, start) + text.slice(end);
+    const lines = outside.split('\n');
+    const violations = [];
+    const reassign = /(^|[^.\w$])(starredSet|srsStore|progress|stats)\s*=(?!=)/;
+    const declaration = /^\s*(?:let|const|var)\s+(starredSet|srsStore|progress|stats)\s*=/;
+    lines.forEach((line, i) => {
+      if (line.trim().startsWith('//')) return;
+      if (declaration.test(line)) return;
+      if (reassign.test(line)) violations.push(`${i + 1}: ${line.trim()}`);
+    });
+    expect(violations, 'Direct state-global reassignment found outside mirrorGlobals()').toEqual([]);
+  });
+
+  it('every hydration, reset, backup import, legacy migration and sync apply replace calls mirrorGlobals', () => {
+    const text = html();
+    const required = [
+      'legacyEngine.hydrateProgress(parsed);\n  mirrorGlobals();',
+      'legacyEngine.hydrateStats(parsed);\n  mirrorGlobals();',
+      'legacyEngine.hydrateStarred(parsed);\n  mirrorGlobals();',
+      'legacyEngine.hydrateSrs(parsed);\n  mirrorGlobals();',
+      'legacyEngine.reset();\n  mirrorGlobals();',
+      'legacyEngine.state.progress = cleanProg;\n    mirrorGlobals();',
+      'legacyEngine.state.stats = cleanStats;\n    mirrorGlobals();',
+      'legacyEngine.state.starred = new Set((data.starred || []).filter(item => allActiveWordIds.has(item)));\n    mirrorGlobals();',
+      'legacyEngine.state.srs = cleanSrs;\n    mirrorGlobals();',
+      'legacyEngine.state.starred = new Set(migrated.starred || []);\n        mirrorGlobals();',
+      'Object.assign(progress, merged.progress);\n          mirrorGlobals();',
+      'Object.assign(stats, merged.stats);\n          mirrorGlobals();',
+      'Object.assign(srsStore, merged.srs);\n          mirrorGlobals();',
+      'mirrorGlobals();\n\n  requestPersistentStorageOnce();'
+    ];
+    for (const snippet of required) {
+      assertContains(text, snippet, 'State replacement must be followed by mirrorGlobals()');
+    }
+    assertMatches(text,
+      /if\(merged\.starred\)\{[\s\S]*?mirrorGlobals\(\);\s*saveStarredSoon\(\);/,
+      'Sync starred replacement must call mirrorGlobals() before saving');
+  });
+
+  it('setDailyGoal remains in index.html with its inline goal write and ISO timestamp', () => {
+    const text = html();
+    assertContains(text, 'function setDailyGoal(g, preserveTimestamp = false, customTimestamp = null){',
+      'setDailyGoal must stay in index.html until Stage 4f');
+    assertContains(text, 'if(appStorage) appStorage.set(DAILY_GOAL_KEY, String(clamped));',
+      'setDailyGoal goal write must stay inline (pinned by home_onboarding test)');
+    assertContains(text, 'goalUpdatedAt = new Date().toISOString();',
+      'setDailyGoal must keep using new Date().toISOString() for the default timestamp');
+  });
+});
+
 describe('source contract: service worker assets', () => {
   it('CACHE_NAME keeps its naming scheme and never goes below v37', () => {
     const sw = readRepoFile('sw.js');

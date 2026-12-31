@@ -59,6 +59,10 @@ function extractCategoriesAndVerbForms(htmlContent, categoriesSource) {
     throw new Error('Could not find main application script in HTML');
   }
   const mainScript = scripts[1][1].replace(/\ninit\(\);/g, '\n// init();');
+  // Stage 4c: the inline script now composes the engine/store modules at load time.
+  const moduleSource = ['src/engine/config.js', 'src/engine/state.js', 'src/data/engine-store.js', 'src/engine/index.js']
+    .map((rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'))
+    .join('\n');
 
   const sandbox = {
     console,
@@ -105,7 +109,7 @@ function extractCategoriesAndVerbForms(htmlContent, categoriesSource) {
   sandbox.window.document = sandbox.document;
 
   vm.createContext(sandbox);
-  vm.runInContext((categoriesSource ? categoriesSource + '\n' : '') + mainScript, sandbox);
+  vm.runInContext((categoriesSource ? categoriesSource + '\n' : '') + moduleSource + '\n' + mainScript, sandbox);
 
   return {
     categories: sandbox.window.CATEGORIES,

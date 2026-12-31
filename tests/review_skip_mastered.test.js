@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { loadFunction, loadFunctions } from './helpers/app-source.js';
+import { engineRuntimeSource } from './helpers/engine-modules.js';
 import SyncMergePolicy from '../sync/merge_policy.js';
 import { SyncManager } from '../sync/sync_manager.js';
 import MemorySyncAdapter from '../sync/memory_adapter.js';
@@ -87,6 +88,7 @@ function makeSandbox(initialSrs = {}) {
     `const appStorage = { get: (k) => window.localStorage.getItem(k), set: (k, v) => window.localStorage.setItem(k, v), remove: (k) => window.localStorage.removeItem(k) };`,
     `let srsStore = ${JSON.stringify(initialSrs)};`,
     `let exState = null;`,
+    `let dailyGoal = 20;`,
     loadFunction('todayStr'),
     loadFunction('addDaysToStr'),
     loadFunction('resolveWordId'),
@@ -102,7 +104,8 @@ function makeSandbox(initialSrs = {}) {
     loadFunction('threshFor'),
     loadFunction('learnedPool'),
     loadFunction('difficultPool'),
-    loadFunction('validateBackupData')
+    loadFunction('validateBackupData'),
+    engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: 'todayStr()', adoptState: true })
   ].join('\n');
 
   const factory = new Function(
