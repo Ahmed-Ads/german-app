@@ -77,7 +77,7 @@ function createUpgradeContext(seed) {
     .map((file) => fs.readFileSync(path.join(rootDir, 'src', 'data', file), 'utf8'))
     .join('\n');
   // Stage 4b: leaf engine modules now live in src/engine (classic scripts loaded before the app script).
-  const engineSource = ['config.js', 'ids.js', 'answer.js', 'state.js', 'srs.js', 'starred.js', 'index.js']
+  const engineSource = ['config.js', 'ids.js', 'answer.js', 'state.js', 'srs.js', 'starred.js', 'progress.js', 'unlocks.js', 'index.js']
     .map((file) => fs.readFileSync(path.join(rootDir, 'src', 'engine', file), 'utf8'))
     .join('\n');
   const mainScript = (categoriesSource + '\n' + coreSource + '\n' + dataSource + '\n' + engineSource + '\n' + scripts[1][1])

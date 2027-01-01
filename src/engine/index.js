@@ -2,7 +2,8 @@
  * src/engine/index.js - learning-engine composition root (Stage 4c skeleton).
  * Classic script: top-level declarations are globals for the inline app script.
  * Stage 4c exposed state + hydration; Stage 4d adds the SRS/starred commands
- * and queries through the injected store and clock.
+ * and queries through the injected store and clock. Stage 4e-1 adds the
+ * progress and unlock commands/queries with their exact persistence points.
  */
 
 function createEngine(options){
@@ -31,6 +32,15 @@ function createEngine(options){
   function persistStarred(){
     if(store && typeof store.saveStarred === 'function') store.saveStarred(state.starred);
     if(store && typeof store.notifyChange === 'function') store.notifyChange();
+  }
+
+  function persistProgress(){
+    if(store && typeof store.saveProgress === 'function') store.saveProgress(() => state.progress);
+    if(store && typeof store.notifyChange === 'function') store.notifyChange();
+  }
+
+  function saveProgressOnly(){
+    if(store && typeof store.saveProgress === 'function') store.saveProgress(() => state.progress);
   }
 
   function subscribe(fn){
@@ -100,6 +110,22 @@ function createEngine(options){
       const active = starredToggle(state, categories, catId, target);
       persistStarred();
       return active;
+    },
+    ensureProgress(catId, mode){
+      return progressEnsure(state, categories, catId, mode);
+    },
+    setWordCount(catId, mode, target, val){
+      if(!progressSetWordCount(state, categories, catId, mode, target, val)) return;
+      persistProgress();
+    },
+    reinforceWord(catId, idx){
+      if(unlocksReinforceWord(state, categories, catId, idx)) saveProgressOnly();
+    },
+    reinforcePlural(catId, idx){
+      if(unlocksReinforcePlural(state, categories, catId, idx)) saveProgressOnly();
+    },
+    maybeUnlockMore(catId, mode){
+      unlocksMaybeUnlockMore(state, categories, catId, mode);
     }
   };
 
@@ -118,6 +144,33 @@ function createEngine(options){
     },
     srsDuePool(){
       return srsDuePoolEntries(state, categories, nowToday());
+    },
+    getWordCount(catId, mode, target){
+      return progressGetWordCount(state, categories, catId, mode, target);
+    },
+    computeMasteredCount(){
+      return progressComputeMasteredCount(state, categories);
+    },
+    coreDone(catId, mode){
+      return progressCoreDone(state, categories, catId, mode);
+    },
+    unlockedIndices(catId, mode){
+      return unlocksUnlockedIndices(state, categories, catId, mode);
+    },
+    activeIndices(catId, mode){
+      return unlocksActiveIndices(state, categories, catId, mode);
+    },
+    masteredUnlockedIndices(catId, mode){
+      return unlocksMasteredUnlockedIndices(state, categories, catId, mode);
+    },
+    categoryProgressPct(catId, mode){
+      return progressCategoryProgressPct(state, categories, catId, mode);
+    },
+    wordIsMastered(cat, w){
+      return progressWordIsMastered(state, cat, w);
+    },
+    computeArticleMastery(){
+      return progressComputeArticleMastery(state, categories);
     }
   };
 

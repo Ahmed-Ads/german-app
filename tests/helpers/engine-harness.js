@@ -162,7 +162,7 @@ function engineModulePaths() {
   const engineDir = path.join(ROOT, 'src', 'engine');
   const files = getAppSourcePaths().files.filter((file) => path.dirname(file) === engineDir && file.endsWith('.js'));
   // Execute in browser script order: config, ids, answer, then any future modules.
-  const preferred = ['config.js', 'ids.js', 'answer.js', 'state.js', 'srs.js', 'starred.js', 'index.js'];
+  const preferred = ['config.js', 'ids.js', 'answer.js', 'state.js', 'srs.js', 'starred.js', 'progress.js', 'unlocks.js', 'index.js'];
   return files.slice().sort((a, b) => {
     const ai = preferred.indexOf(path.basename(a));
     const bi = preferred.indexOf(path.basename(b));
@@ -512,14 +512,14 @@ export function createEnv(options = {}) {
 
   // 6b. Test-side spy for ensureProgress's read-with-write side effect: record
   //     each newly seeded progress[catId][mode] entry in call order.
-  const originalEnsureProgress = sandbox.ensureProgress;
+  const originalEnsureProgress = sandbox.progressEnsure;
   if (typeof originalEnsureProgress !== 'function') {
-    throw new Error('engine-harness: missing production ensureProgress');
+    throw new Error('engine-harness: missing production progressEnsure');
   }
-  sandbox.ensureProgress = function (catId, mode) {
-    const before = !!(sandbox.progress && sandbox.progress[catId] && sandbox.progress[catId][mode]);
+  sandbox.progressEnsure = function (state, categories, catId, mode) {
+    const before = !!(state && state.progress && state.progress[catId] && state.progress[catId][mode]);
     const result = originalEnsureProgress.apply(this, arguments);
-    const after = !!(sandbox.progress && sandbox.progress[catId] && sandbox.progress[catId][mode]);
+    const after = !!(state && state.progress && state.progress[catId] && state.progress[catId][mode]);
     if (!before && after) activeEffects.seeds.push(encodeSeedEvent(catId, mode, categoryIndexById));
     return result;
   };

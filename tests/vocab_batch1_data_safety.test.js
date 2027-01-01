@@ -452,8 +452,13 @@ describe('DO 6 Data Safety: Real App Code & Sync Merge Policy', () => {
             mcq: { unlocked: 50, counts: {} }
           }
         };
+        let stats = {};
+        let starredSet = new Set();
+        let srsStore = {};
+        let dailyGoal = 20;
         const PROGRESS_MODES = ["mcq", "written", "article", "plural", "listen"];
         const UNLOCK_STEP = 5;
+        ${engineRuntimeSource({ categories: 'CATEGORIES', modes: 'PROGRESS_MODES', today: "''", adoptState: true })}
         ${extractFn('ensureProgress')}
         
         const musikCat = CATEGORIES.find(c => c.id === 'musik');

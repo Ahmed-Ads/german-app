@@ -295,14 +295,14 @@ describe('source contract: Stage 4d SRS and starred engine commands', () => {
     return text.slice(start, end);
   }
 
-  it('index.html loads the pure SRS/starred modules at v43 before the store and composition root', () => {
+  it('index.html loads the pure SRS/starred modules at v44 before the store and composition root', () => {
     const text = html();
-    assertContains(text, '<script src="src/engine/srs.js?v=43"></script>', 'srs.js script tag missing');
-    assertContains(text, '<script src="src/engine/starred.js?v=43"></script>', 'starred.js script tag missing');
-    const srsTag = text.indexOf('src/engine/srs.js?v=43');
-    const starredTag = text.indexOf('src/engine/starred.js?v=43');
-    const storeTag = text.indexOf('src/data/engine-store.js?v=43');
-    const rootTag = text.indexOf('src/engine/index.js?v=43');
+    assertContains(text, '<script src="src/engine/srs.js?v=44"></script>', 'srs.js script tag missing');
+    assertContains(text, '<script src="src/engine/starred.js?v=44"></script>', 'starred.js script tag missing');
+    const srsTag = text.indexOf('src/engine/srs.js?v=44');
+    const starredTag = text.indexOf('src/engine/starred.js?v=44');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=44');
+    const rootTag = text.indexOf('src/engine/index.js?v=44');
     expect(srsTag).toBeLessThan(starredTag);
     expect(starredTag).toBeLessThan(storeTag);
     expect(storeTag).toBeLessThan(rootTag);
@@ -368,6 +368,100 @@ describe('source contract: Stage 4d SRS and starred engine commands', () => {
       expect(root, `engine commands.${name} missing`).toContain(`${name}(`);
     }
     for (const name of ['isStarred', 'starredPool', 'isMastered', 'masteredSrsEntries', 'srsDuePool']) {
+      expect(root, `engine queries.${name} missing`).toContain(`${name}(`);
+    }
+  });
+});
+
+describe('source contract: Stage 4e-1 progress and unlock engine modules', () => {
+  const html = () => readRepoFile('index.html');
+  const progressModule = () => readRepoFile('src/engine/progress.js');
+  const unlocksModule = () => readRepoFile('src/engine/unlocks.js');
+  const engineRoot = () => readRepoFile('src/engine/index.js');
+
+  function fnBlock(text, name, nextName) {
+    const start = text.indexOf(`function ${name}(`);
+    expect(start, `${name} wrapper is missing`).toBeGreaterThanOrEqual(0);
+    const endToken = nextName.startsWith('/*') ? nextName : `function ${nextName}(`;
+    const end = text.indexOf(endToken, start + 1);
+    expect(end, `${nextName} wrapper is missing`).toBeGreaterThan(start);
+    return text.slice(start, end);
+  }
+
+  it('index.html loads progress.js then unlocks.js at v44 before the store and composition root', () => {
+    const text = html();
+    assertContains(text, '<script src="src/engine/progress.js?v=44"></script>', 'progress.js script tag missing');
+    assertContains(text, '<script src="src/engine/unlocks.js?v=44"></script>', 'unlocks.js script tag missing');
+    const starredTag = text.indexOf('src/engine/starred.js?v=44');
+    const progressTag = text.indexOf('src/engine/progress.js?v=44');
+    const unlocksTag = text.indexOf('src/engine/unlocks.js?v=44');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=44');
+    const rootTag = text.indexOf('src/engine/index.js?v=44');
+    expect(starredTag).toBeLessThan(progressTag);
+    expect(progressTag).toBeLessThan(unlocksTag);
+    expect(unlocksTag).toBeLessThan(storeTag);
+    expect(storeTag).toBeLessThan(rootTag);
+  });
+
+  it('the fourteen legacy wrappers stay in index.html and delegate to legacyEngine', () => {
+    const text = html();
+    const wrappers = [
+      ['computeMasteredCount', 'saveProgressSoon', 'return legacyEngine.queries.computeMasteredCount();'],
+      ['ensureProgress', 'coreDone', 'return legacyEngine.commands.ensureProgress(catId, mode);'],
+      ['coreDone', 'getWordCount', 'return legacyEngine.queries.coreDone(catId, mode);'],
+      ['getWordCount', 'setWordCount', 'return legacyEngine.queries.getWordCount(catId, mode, target);'],
+      ['setWordCount', 'resetAllProgress', 'legacyEngine.commands.setWordCount(catId, mode, target, val);'],
+      ['reinforceWord', 'reinforcePlural', 'legacyEngine.commands.reinforceWord(catId, idx);'],
+      ['reinforcePlural', 'learnedPool', 'legacyEngine.commands.reinforcePlural(catId, idx);'],
+      ['unlockedIndices', 'activeIndices', 'return legacyEngine.queries.unlockedIndices(catId, mode);'],
+      ['activeIndices', 'masteredUnlockedIndices', 'return legacyEngine.queries.activeIndices(catId, mode);'],
+      ['masteredUnlockedIndices', 'maybeUnlockMore', 'return legacyEngine.queries.masteredUnlockedIndices(catId, mode);'],
+      ['maybeUnlockMore', 'categoryProgressPct', 'legacyEngine.commands.maybeUnlockMore(catId, mode);'],
+      ['categoryProgressPct', 'sentenceLine', 'return legacyEngine.queries.categoryProgressPct(catId, mode);'],
+      ['wordIsMastered', 'computeArticleMastery', 'return legacyEngine.queries.wordIsMastered(cat, w);'],
+      ['computeArticleMastery', 'voiceUiData', 'return legacyEngine.queries.computeArticleMastery();']
+    ];
+    for (const [name, next, delegation] of wrappers) {
+      const block = fnBlock(text, name, next);
+      expect(block, `${name} must delegate to legacyEngine`).toContain(delegation);
+      expect(block, `${name} wrapper must not save or notify directly`).not.toMatch(/saveProgressSoon|saveProgress|notifyChange|localStorage/);
+      expect(block, `${name} wrapper must not contain a second implementation`).not.toMatch(/PROGRESS_MODES|resolveWordId|threshFor|coreCountFor|UNLOCK_STEP|\.counts\[/);
+    }
+  });
+
+  it('progress persistence saves before notifying for setWordCount and only saves for reinforce*', () => {
+    const root = engineRoot();
+    assertContains(root,
+      "function persistProgress(){\n    if(store && typeof store.saveProgress === 'function') store.saveProgress(() => state.progress);\n    if(store && typeof store.notifyChange === 'function') store.notifyChange();\n  }",
+      'progress save must precede notifyChange');
+    assertContains(root,
+      "function saveProgressOnly(){\n    if(store && typeof store.saveProgress === 'function') store.saveProgress(() => state.progress);\n  }",
+      'reinforce save-only helper must not notify');
+    assertContains(root,
+      'if(!progressSetWordCount(state, categories, catId, mode, target, val)) return;\n      persistProgress();',
+      'setWordCount must save/notify only when the write was applied');
+    assertContains(root,
+      'if(unlocksReinforceWord(state, categories, catId, idx)) saveProgressOnly();',
+      'reinforceWord must save only for a real mutation');
+    assertContains(root,
+      'if(unlocksReinforcePlural(state, categories, catId, idx)) saveProgressOnly();',
+      'reinforcePlural must save only for a real mutation');
+  });
+
+  it('the new pure modules never touch DOM, window, storage or Date', () => {
+    for (const [label, text] of [['src/engine/progress.js', progressModule()], ['src/engine/unlocks.js', unlocksModule()]]) {
+      for (const forbidden of ['window.', 'document.', 'localStorage', 'appStorage', 'new Date', 'Date.now', 'showToast(', 'render(']) {
+        expect(text, `${label} must not reference ${forbidden}`).not.toContain(forbidden);
+      }
+    }
+  });
+
+  it('engine index exposes all fourteen progress/unlock command and query methods', () => {
+    const root = engineRoot();
+    for (const name of ['ensureProgress', 'setWordCount', 'reinforceWord', 'reinforcePlural', 'maybeUnlockMore']) {
+      expect(root, `engine commands.${name} missing`).toContain(`${name}(`);
+    }
+    for (const name of ['getWordCount', 'computeMasteredCount', 'coreDone', 'unlockedIndices', 'activeIndices', 'masteredUnlockedIndices', 'categoryProgressPct', 'wordIsMastered', 'computeArticleMastery']) {
       expect(root, `engine queries.${name} missing`).toContain(`${name}(`);
     }
   });
