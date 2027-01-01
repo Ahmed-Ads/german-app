@@ -219,6 +219,8 @@ export function createEngineSandbox(options = {}) {
       coreDeps: false,
       goal: `{ target: ${JSON.stringify(initialDailyGoal)}, updatedAt: '' }`
     }),
+    `let exState = ${JSON.stringify(options.exState !== undefined ? options.exState : null)};`,
+    `legacyEngine.subscribe(function(event){ if(event && event.type === 'goalProgress' && typeof refreshGoalDisplay === 'function') refreshGoalDisplay(); });`,
     loadFunctions([
       'todayStr',
       'arCount',
@@ -265,6 +267,7 @@ export function createEngineSandbox(options = {}) {
       'recordActivity',
       'getTodayCount',
       'creditMasteryIfNew',
+      'applyResult',
       'refreshGoalDisplay',
       'getDailyGoalRecord',
       'learnedPool',
@@ -285,7 +288,7 @@ export function createEngineSandbox(options = {}) {
       reinforceWord, reinforcePlural, unlockedIndices, activeIndices,
       masteredUnlockedIndices, maybeUnlockMore, categoryProgressPct,
       computeMasteredCount, coreDone, wordIsMastered, computeArticleMastery,
-      displayStreak, recordActivity, getTodayCount, creditMasteryIfNew, refreshGoalDisplay,
+      displayStreak, recordActivity, getTodayCount, creditMasteryIfNew, applyResult, refreshGoalDisplay,
       getDailyGoalRecord, learnedPool, difficultPool, pickQuestionIndex,
       getVerbConjPool, selectConjSession, computeConjMasteredCount,
       getProgress: () => progress,
@@ -297,6 +300,9 @@ export function createEngineSandbox(options = {}) {
       getStarredSet: () => starredSet,
       getSrs: () => srsStore,
       setSrs: (v) => { srsStore = v; },
+      getExState: () => exState,
+      setExState: (v) => { exState = v; },
+      getEngine: () => legacyEngine,
       getDailyGoalState: () => legacyEngine.state.goal.target,
       getGoalState: () => legacyEngine.state.goal,
       getTimers: () => ({ progress: saveTimer, stats: statsSaveTimer })

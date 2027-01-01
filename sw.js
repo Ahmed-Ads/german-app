@@ -1,6 +1,6 @@
 // Service Worker for Kanz PWA
-// Cache Version: v45 (Stage 4e-2: stats, daily-goal, pool and scheduler engine modules)
-const CACHE_NAME = 'deutsch-lernen-v45';
+// Cache Version: v46 (Stage 4f: applyResult transaction, goal events and reset command)
+const CACHE_NAME = 'deutsch-lernen-v46';
 
 // Critical precache assets: Service Worker installation MUST fail if any of these cannot be cached,
 // ensuring the previous Service Worker remains active and clients are not left in a broken state.
@@ -14,25 +14,26 @@ const CRITICAL_ASSETS = [
   './fonts/fonts.css',
   './fonts/plex-arabic-400.woff2',
   './fonts/plex-latin-400.woff2',
-  './src/core/dates.js?v=45',
-  './src/core/text.js?v=45',
-  './src/core/srs-pure.js?v=45',
-  './src/data/keys.js?v=45',
-  './src/data/storage-port.js?v=45',
-  './src/engine/config.js?v=45',
-  './src/engine/ids.js?v=45',
-  './src/engine/answer.js?v=45',
-  './src/engine/state.js?v=45',
-  './src/engine/srs.js?v=45',
-  './src/engine/starred.js?v=45',
-  './src/engine/progress.js?v=45',
-  './src/engine/unlocks.js?v=45',
-  './src/engine/stats.js?v=45',
-  './src/engine/goal.js?v=45',
-  './src/engine/pools.js?v=45',
-  './src/engine/scheduler.js?v=45',
-  './src/data/engine-store.js?v=45',
-  './src/engine/index.js?v=45'
+  './src/core/dates.js?v=46',
+  './src/core/text.js?v=46',
+  './src/core/srs-pure.js?v=46',
+  './src/data/keys.js?v=46',
+  './src/data/storage-port.js?v=46',
+  './src/engine/config.js?v=46',
+  './src/engine/ids.js?v=46',
+  './src/engine/answer.js?v=46',
+  './src/engine/state.js?v=46',
+  './src/engine/srs.js?v=46',
+  './src/engine/starred.js?v=46',
+  './src/engine/progress.js?v=46',
+  './src/engine/unlocks.js?v=46',
+  './src/engine/stats.js?v=46',
+  './src/engine/goal.js?v=46',
+  './src/engine/pools.js?v=46',
+  './src/engine/scheduler.js?v=46',
+  './src/engine/transactions.js?v=46',
+  './src/data/engine-store.js?v=46',
+  './src/engine/index.js?v=46'
 ];
 
 // Optional assets: Fonts, icons, and sync modules are cached defensively. If any fails to download,

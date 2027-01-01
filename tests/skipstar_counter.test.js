@@ -338,9 +338,10 @@ describe('TASK 3 — refreshGoalDisplay updates the header goal counter', () => 
     expect(html).toContain('function refreshGoalDisplay()');
   });
 
-  it('refreshGoalDisplay is called inside applyResult in index.html', () => {
+  it('applyResult delegates to the engine and goal refresh is subscribed to goalProgress events', () => {
     const applyResultCode = loadFunction('applyResult');
-    expect(applyResultCode).toContain('refreshGoalDisplay()');
+    expect(applyResultCode).toContain('legacyEngine.commands.applyResult(catId, mode, idx, ok, { session: exState });');
+    expect(html).toContain('if(event && event.type === \'goalProgress\') refreshGoalDisplay();');
   });
 
   it('refreshGoalDisplay() updates #headGoalBtn .goal-num textContent to todayCount/goal', () => {
@@ -419,12 +420,12 @@ describe('TASK 3 — refreshGoalDisplay updates the header goal counter', () => 
     expect(goalNumEl.textContent).toBe('0/20');
   });
 
-  it('applyResult calls refreshGoalDisplay after recording activity', () => {
-    const applyResultCode = loadFunction('applyResult');
-    const recordIdx = applyResultCode.indexOf('recordActivity');
-    const refreshIdx = applyResultCode.indexOf('refreshGoalDisplay');
+  it('applyResult transaction emits goalProgress after recording activity', () => {
+    const transactionCode = loadFunction('transactionsApplyResult');
+    const recordIdx = transactionCode.indexOf('engine.commands.recordActivity(ok);');
+    const emitIdx = transactionCode.indexOf("engine.emit({ type: 'goalProgress'");
     expect(recordIdx).toBeGreaterThanOrEqual(0);
-    expect(refreshIdx).toBeGreaterThan(recordIdx);
+    expect(emitIdx).toBeGreaterThan(recordIdx);
   });
 
   it('wrong answer does NOT increment todayCount (recordActivity called for ok=false)', () => {

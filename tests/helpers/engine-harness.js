@@ -162,7 +162,7 @@ function engineModulePaths() {
   const engineDir = path.join(ROOT, 'src', 'engine');
   const files = getAppSourcePaths().files.filter((file) => path.dirname(file) === engineDir && file.endsWith('.js'));
   // Execute in browser script order: config, ids, answer, then any future modules.
-  const preferred = ['config.js', 'ids.js', 'answer.js', 'state.js', 'srs.js', 'starred.js', 'progress.js', 'unlocks.js', 'stats.js', 'goal.js', 'pools.js', 'scheduler.js', 'index.js'];
+  const preferred = ['config.js', 'ids.js', 'answer.js', 'state.js', 'srs.js', 'starred.js', 'progress.js', 'unlocks.js', 'stats.js', 'goal.js', 'pools.js', 'scheduler.js', 'transactions.js', 'index.js'];
   return files.slice().sort((a, b) => {
     const ai = preferred.indexOf(path.basename(a));
     const bi = preferred.indexOf(path.basename(b));
@@ -421,6 +421,11 @@ export function createEnv(options = {}) {
       const before = text;
       text = text.replace(/const UNLOCK_STEP = \d+;/, 'const UNLOCK_STEP = ' + Number(mutation.unlockStep) + ';');
       if (text === before) throw new Error('mutation: UNLOCK_STEP not found in src/engine/config.js');
+    }
+    if (mutation && Array.isArray(mutation.enginePatches)) {
+      for (const patch of mutation.enginePatches) {
+        if (text.includes(patch.from)) text = text.replace(patch.from, patch.to);
+      }
     }
     const rel = 'src/engine/' + base;
     runCached('engine-module:' + rel, text, rel);
