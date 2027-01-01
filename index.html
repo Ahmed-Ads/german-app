@@ -92,19 +92,21 @@
 <script src="sync/firebase_adapter.js"></script>
 <script src="sync/sync_manager.js"></script>
 <script src="data/categories.js"></script>
-<script src="src/core/dates.js?v=43"></script>
-<script src="src/core/text.js?v=43"></script>
-<script src="src/core/srs-pure.js?v=43"></script>
-<script src="src/data/keys.js?v=43"></script>
-<script src="src/data/storage-port.js?v=43"></script>
-<script src="src/engine/config.js?v=43"></script>
-<script src="src/engine/ids.js?v=43"></script>
-<script src="src/engine/answer.js?v=43"></script>
-<script src="src/engine/state.js?v=43"></script>
-<script src="src/engine/srs.js?v=43"></script>
-<script src="src/engine/starred.js?v=43"></script>
-<script src="src/data/engine-store.js?v=43"></script>
-<script src="src/engine/index.js?v=43"></script>
+<script src="src/core/dates.js?v=44"></script>
+<script src="src/core/text.js?v=44"></script>
+<script src="src/core/srs-pure.js?v=44"></script>
+<script src="src/data/keys.js?v=44"></script>
+<script src="src/data/storage-port.js?v=44"></script>
+<script src="src/engine/config.js?v=44"></script>
+<script src="src/engine/ids.js?v=44"></script>
+<script src="src/engine/answer.js?v=44"></script>
+<script src="src/engine/state.js?v=44"></script>
+<script src="src/engine/srs.js?v=44"></script>
+<script src="src/engine/starred.js?v=44"></script>
+<script src="src/engine/progress.js?v=44"></script>
+<script src="src/engine/unlocks.js?v=44"></script>
+<script src="src/data/engine-store.js?v=44"></script>
+<script src="src/engine/index.js?v=44"></script>
 <script>
 /* ======================= FIREBASE BUNDLE LAZY LOADER ======================= */
 let _firebaseBundlePromise = null;
@@ -6614,18 +6616,7 @@ function refreshGoalDisplay(){
 // A word counts as fully "mastered" only once every mode it can be tested
 // in (mcq/written, plus article for noun categories) has reached threshold.
 function computeMasteredCount(){
-  let count = 0;
-  CATEGORIES.forEach(cat=>{
-    const catProg = progress[cat.id];
-    if(!catProg) return;
-    const modes = cat.hasArticles ? ['mcq','written','article'] : ['mcq','written'];
-    for(let i=0;i<cat.words.length;i++){
-      const w = cat.words[i];
-      const allMastered = modes.every(m => catProg[m] && ((w && w.id && catProg[m].counts && catProg[m].counts[w.id]) || 0) >= threshFor(m));
-      if(allMastered) count++;
-    }
-  });
-  return count;
+  return legacyEngine.queries.computeMasteredCount();
 }
 
 function saveProgressSoon(){
@@ -6633,44 +6624,19 @@ function saveProgressSoon(){
 }
 
 function ensureProgress(catId, mode){
-  if(!PROGRESS_MODES.includes(mode)){
-    throw new Error(`Unknown progress mode: ${mode}`);
-  }
-  progress[catId] = progress[catId] || {};
-  if(!progress[catId][mode]){
-    const cat = CATEGORIES.find(c => c.id === catId);
-    const maxWords = cat && Array.isArray(cat.words) ? cat.words.length : UNLOCK_STEP;
-    progress[catId][mode] = { unlocked: Math.min(UNLOCK_STEP, maxWords), counts:{}, coreAcked:false };
-  }
-  return progress[catId][mode];
+  return legacyEngine.commands.ensureProgress(catId, mode);
 }
 
 // true once the learner has mastered every "core" word for this mode
 function coreDone(catId, mode){
-  const cat = CATEGORIES.find(c=>c.id===catId);
-  const core = coreCountFor(cat);
-  const th = threshFor(mode);
-  for(let i=0;i<core;i++){
-    if(mode === 'plural' && !cat.words[i].pl) continue; // no plural to test for this word
-    if(getWordCount(catId,mode,i) < th) return false;
-  }
-  return true;
+  return legacyEngine.queries.coreDone(catId, mode);
 }
 
 function getWordCount(catId, mode, target){
-  const p = ensureProgress(catId, mode);
-  const wid = resolveWordId(catId, target);
-  if(wid && p.counts && p.counts[wid] !== undefined) return p.counts[wid];
-  return 0;
+  return legacyEngine.queries.getWordCount(catId, mode, target);
 }
 function setWordCount(catId, mode, target, val){
-  const wid = resolveWordId(catId, target);
-  if(!wid) return;
-  const p = ensureProgress(catId, mode);
-  const countVal = Math.max(0, val);
-  p.counts[wid] = countVal;
-  saveProgressSoon();
-  if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
+  legacyEngine.commands.setWordCount(catId, mode, target, val);
 }
 
 async function resetAllProgress(){
@@ -6706,36 +6672,13 @@ async function resetAllProgress(){
 // Used by the section quiz: force a word back into active practice
 // across all of its normal modes when the learner gets it wrong.
 function reinforceWord(catId, idx){
-  const cat = CATEGORIES.find(c=>c.id===catId);
-  if(!cat || !cat.words) return;
-  const wid = resolveWordId(catId, idx);
-  if(!wid) return;
-  const modes = cat.hasArticles ? ['mcq','written','article'] : ['mcq','written'];
-  modes.forEach(m=>{
-    const p = ensureProgress(catId, m);
-    p.unlocked = Math.max(p.unlocked, idx+1);
-    const th = threshFor(m);
-    const cur = (p.counts && p.counts[wid] !== undefined) ? p.counts[wid] : 0;
-    const nextVal = Math.max(0, Math.min(cur, th - 3));
-    p.counts[wid] = nextVal;
-  });
-  saveProgressSoon();
+  legacyEngine.commands.reinforceWord(catId, idx);
 }
 
 // Used by review mode: degrade only the 'plural' mode progress for one word
 // (word+article progress is handled separately by reinforceWord).
 function reinforcePlural(catId, idx){
-  const cat = CATEGORIES.find(c=>c.id===catId);
-  if(!cat || !cat.words) return;
-  const wid = resolveWordId(catId, idx);
-  if(!wid) return;
-  const p = ensureProgress(catId, 'plural');
-  p.unlocked = Math.max(p.unlocked, idx+1);
-  const th = threshFor('plural');
-  const cur = (p.counts && p.counts[wid] !== undefined) ? p.counts[wid] : 0;
-  const nextVal = Math.max(0, Math.min(cur, th - 3));
-  p.counts[wid] = nextVal;
-  saveProgressSoon();
+  legacyEngine.commands.reinforcePlural(catId, idx);
 }
 
 
@@ -6791,44 +6734,22 @@ function difficultPool(mode){
 }
 
 function unlockedIndices(catId, mode){
-  const cat = CATEGORIES.find(c=>c.id===catId);
-  const p = ensureProgress(catId, mode);
-  const n = Math.min(p.unlocked, cat.words.length);
-  return Array.from({length:n}, (_,i)=>i);
+  return legacyEngine.queries.unlockedIndices(catId, mode);
 }
 
 function activeIndices(catId, mode){
-  // words currently unlocked but not yet mastered
-  const cat = CATEGORIES.find(c=>c.id===catId);
-  const th = threshFor(mode);
-  let idxs = unlockedIndices(catId, mode);
-  if(mode === 'plural') idxs = idxs.filter(i => cat.words[i].pl); // skip words with no plural (pl: null)
-  return idxs.filter(i => getWordCount(catId,mode,i) < th);
+  return legacyEngine.queries.activeIndices(catId, mode);
 }
 function masteredUnlockedIndices(catId, mode){
-  const cat = CATEGORIES.find(c=>c.id===catId);
-  const th = threshFor(mode);
-  let idxs = unlockedIndices(catId, mode);
-  if(mode === 'plural') idxs = idxs.filter(i => cat.words[i].pl);
-  return idxs.filter(i => getWordCount(catId,mode,i) >= th);
+  return legacyEngine.queries.masteredUnlockedIndices(catId, mode);
 }
 
 function maybeUnlockMore(catId, mode){
-  const cat = CATEGORIES.find(c=>c.id===catId);
-  const p = ensureProgress(catId, mode);
-  while(activeIndices(catId, mode).length === 0 && p.unlocked < cat.words.length){
-    p.unlocked = Math.min(p.unlocked + UNLOCK_STEP, cat.words.length);
-  }
+  legacyEngine.commands.maybeUnlockMore(catId, mode);
 }
 
 function categoryProgressPct(catId, mode){
-  const cat = CATEGORIES.find(c=>c.id===catId);
-  const th = threshFor(mode);
-  const words = mode === 'plural' ? cat.words.filter(w=>w.pl) : cat.words;
-  if(words.length === 0) return 0;
-  let sum = 0;
-  cat.words.forEach((w,i)=>{ if(mode!=='plural' || w.pl) sum += Math.min(getWordCount(catId,mode,i), th); });
-  return Math.round((sum / (words.length*th)) * 100);
+  return legacyEngine.queries.categoryProgressPct(catId, mode);
 }
 
 
@@ -9912,24 +9833,12 @@ function triggerSyncBundleOnStatsOpen(){
 /* ======================= PHASE B5: PROGRESS & ACCOUNT ======================= */
 /* A word is "mastered" under the same rule the app has always used. */
 function wordIsMastered(cat, w){
-  const catProg = progress[cat.id];
-  if(!catProg || !w || !w.id) return false;
-  const modes = cat.hasArticles ? ['mcq','written','article'] : ['mcq','written'];
-  return modes.every(m => catProg[m] && ((catProg[m].counts && catProg[m].counts[w.id]) || 0) >= threshFor(m));
+  return legacyEngine.queries.wordIsMastered(cat, w);
 }
 
 /* Derived on render from progress + categories only; nothing is stored. */
 function computeArticleMastery(){
-  const out = { der:{done:0,total:0}, die:{done:0,total:0}, das:{done:0,total:0} };
-  CATEGORIES.forEach(cat=>{
-    if(!cat.hasArticles) return;
-    cat.words.forEach(w=>{
-      if(!w || (w.a !== 'der' && w.a !== 'die' && w.a !== 'das')) return;
-      out[w.a].total++;
-      if(wordIsMastered(cat, w)) out[w.a].done++;
-    });
-  });
-  return out;
+  return legacyEngine.queries.computeArticleMastery();
 }
 
 function voiceUiData(){
