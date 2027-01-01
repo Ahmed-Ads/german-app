@@ -81,6 +81,16 @@ function hydrateStats(parsed){
   return stats;
 }
 
+function hydrateGoal(parsed){
+  const defaultGoal = { target: 20, updatedAt: '' };
+  if(!(typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed))){
+    return defaultGoal;
+  }
+  const target = Number.isInteger(parsed.target) && parsed.target >= 5 && parsed.target <= 200 ? parsed.target : 20;
+  const updatedAt = typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '';
+  return { target, updatedAt };
+}
+
 function hydrateStarred(parsed, categories){
   const starredSet = new Set();
   if(Array.isArray(parsed)){
@@ -166,6 +176,7 @@ if (typeof module !== 'undefined' && module.exports) {
     createInitialState,
     hydrateProgress,
     hydrateStats,
+    hydrateGoal,
     hydrateStarred,
     hydrateSrs,
     resetState

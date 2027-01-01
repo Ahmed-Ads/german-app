@@ -19,6 +19,10 @@ export const ENGINE_RUNTIME_FILES = [
   'src/engine/starred.js',
   'src/engine/progress.js',
   'src/engine/unlocks.js',
+  'src/engine/stats.js',
+  'src/engine/goal.js',
+  'src/engine/pools.js',
+  'src/engine/scheduler.js',
   'src/data/engine-store.js',
   'src/engine/index.js'
 ];
@@ -68,7 +72,7 @@ export function engineRuntimeSource(options = {}) {
       `legacyEngine.state.stats = (typeof stats !== 'undefined' ? stats : legacyEngine.state.stats);`,
       `legacyEngine.state.starred = (typeof starredSet !== 'undefined' ? starredSet : new Set());`,
       `legacyEngine.state.srs = (typeof srsStore !== 'undefined' ? srsStore : {});`,
-      `legacyEngine.state.goal = { target: (typeof dailyGoal !== 'undefined' ? dailyGoal : 20), updatedAt: '' };`
+      `legacyEngine.state.goal = legacyEngine.hydrateGoal(${options.goal || '{ target: 20, updatedAt: "" }'});`
     );
   }
   if (options.adoptState || options.mirror) lines.push(`mirrorGlobals();`);

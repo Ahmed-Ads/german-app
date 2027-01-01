@@ -4,6 +4,8 @@
  * Stage 4c exposed state + hydration; Stage 4d adds the SRS/starred commands
  * and queries through the injected store and clock. Stage 4e-1 adds the
  * progress and unlock commands/queries with their exact persistence points.
+ * Stage 4e-2 adds stats, daily-goal, pool and scheduler commands/queries and
+ * goal hydration.
  */
 
 function createEngine(options){
@@ -11,17 +13,31 @@ function createEngine(options){
   const store = opts.store || null;
   const categories = opts.categories || [];
   const clock = opts.clock || { nowMs: function(){ return 0; }, today: function(){ return ''; } };
-  const rng = typeof opts.rng === 'function' ? opts.rng : function(){ return 0; };
+  const rng = typeof opts.rng === 'function' ? opts.rng : function(){
+    return (typeof Math !== 'undefined' && Math && typeof Math.random === 'function') ? Math.random() : 0;
+  };
   const config = opts.config || { progressModes: [] };
   const state = createInitialState();
   const listeners = new Set();
   const hydrateProgressFn = hydrateProgress;
   const hydrateStatsFn = hydrateStats;
+  const hydrateGoalFn = hydrateGoal;
   const hydrateStarredFn = hydrateStarred;
   const hydrateSrsFn = hydrateSrs;
 
   function nowToday(){
     return typeof clock.today === 'function' ? clock.today() : '';
+  }
+
+  function nowMs(){
+    return typeof clock.nowMs === 'function' ? clock.nowMs() : 0;
+  }
+
+  function requestPersistNow(){
+    if(typeof requestPersistentStorageOnce === 'function') return requestPersistentStorageOnce();
+    if(typeof window !== 'undefined' && window && typeof window.requestPersistentStorageOnce === 'function'){
+      return window.requestPersistentStorageOnce();
+    }
   }
 
   function persistSrs(){
@@ -43,6 +59,11 @@ function createEngine(options){
     if(store && typeof store.saveProgress === 'function') store.saveProgress(() => state.progress);
   }
 
+  function persistStats(){
+    if(store && typeof store.saveStats === 'function') store.saveStats(() => state.stats);
+    if(store && typeof store.notifyChange === 'function') store.notifyChange();
+  }
+
   function subscribe(fn){
     if(typeof fn !== 'function') return function(){};
     listeners.add(fn);
@@ -61,6 +82,11 @@ function createEngine(options){
   function hydrateStatsState(parsed){
     state.stats = hydrateStatsFn(parsed);
     return state.stats;
+  }
+
+  function hydrateGoalState(parsed){
+    state.goal = hydrateGoalFn(parsed);
+    return state.goal;
   }
 
   function hydrateStarredState(parsed){
@@ -126,6 +152,38 @@ function createEngine(options){
     },
     maybeUnlockMore(catId, mode){
       unlocksMaybeUnlockMore(state, categories, catId, mode);
+    },
+    recordActivity(ok){
+      statsRecordActivity(state, ok, nowToday, requestPersistNow);
+      persistStats();
+    },
+    creditMasteryIfNew(catId, mode, idx, wid, th){
+      const credited = statsCreditMasteryIfNew(state, categories, catId, mode, idx, wid, th);
+      if(!credited) return false;
+      persistStats();
+      return true;
+    },
+    setDailyGoal(g, preserveTimestamp = false, customTimestamp = null){
+      const clamped = goalNormalizeDailyGoal(g);
+      let goalUpdatedAt = state.goal.updatedAt;
+      if(customTimestamp !== null){
+        goalUpdatedAt = customTimestamp || '';
+        if(store && typeof store.saveDailyGoal === 'function'){
+          store.saveDailyGoal(clamped, undefined, { customTimestamp });
+        }
+      } else if(!preserveTimestamp){
+        goalUpdatedAt = new Date(nowMs()).toISOString();
+        if(store && typeof store.saveDailyGoal === 'function'){
+          store.saveDailyGoal(clamped, goalUpdatedAt);
+        }
+      } else {
+        if(store && typeof store.saveDailyGoal === 'function'){
+          store.saveDailyGoal(clamped, undefined, { preserveTimestamp: true });
+        }
+      }
+      state.goal.target = clamped;
+      state.goal.updatedAt = goalUpdatedAt;
+      return clamped;
     }
   };
 
@@ -171,6 +229,33 @@ function createEngine(options){
     },
     computeArticleMastery(){
       return progressComputeArticleMastery(state, categories);
+    },
+    displayStreak(){
+      return statsDisplayStreak(state, nowToday());
+    },
+    getTodayCount(){
+      return statsGetTodayCount(state, nowToday());
+    },
+    getDailyGoalRecord(){
+      return goalGetDailyGoalRecord(store);
+    },
+    learnedPool(){
+      return poolsLearnedPool(state, categories);
+    },
+    difficultPool(mode){
+      return poolsDifficultPool(state, categories, mode);
+    },
+    pickQuestionIndex(catId, mode, lastIdx){
+      return schedulerPickQuestionIndex(state, categories, catId, mode, lastIdx, rng);
+    },
+    getVerbConjPool(){
+      return schedulerGetVerbConjPool(state, categories);
+    },
+    selectConjSession(pool, getCountFn, maxCount = 10){
+      return schedulerSelectConjSession(state, categories, pool, getCountFn, maxCount, rng);
+    },
+    computeConjMasteredCount(){
+      return schedulerComputeConjMasteredCount(state, categories);
     }
   };
 
@@ -187,6 +272,7 @@ function createEngine(options){
     queries,
     hydrateProgress: hydrateProgressState,
     hydrateStats: hydrateStatsState,
+    hydrateGoal: hydrateGoalState,
     hydrateStarred: hydrateStarredState,
     hydrateSrs: hydrateSrsState,
     reset,

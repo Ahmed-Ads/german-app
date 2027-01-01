@@ -48,11 +48,11 @@ const DEFAULT_STATS = {
   todayCount: 0
 };
 
-function makeFixedDate() {
+function makeFixedDate(nowMs = FIXED_UTC_MS) {
   const RealDate = Date;
   class FixedDate extends RealDate {
     constructor(...args) {
-      if (args.length === 0) super(FIXED_UTC_MS);
+      if (args.length === 0) super(nowMs);
       else super(...args);
     }
     getFullYear() { return this.getUTCFullYear(); }
@@ -63,7 +63,7 @@ function makeFixedDate() {
     getMinutes() { return this.getUTCMinutes(); }
     getSeconds() { return this.getUTCSeconds(); }
     getMilliseconds() { return this.getUTCMilliseconds(); }
-    static now() { return FIXED_UTC_MS; }
+    static now() { return nowMs; }
   }
   return FixedDate;
 }
@@ -211,13 +211,13 @@ export function createEngineSandbox(options = {}) {
     `let statsSaveTimer = null;`,
     `let starredSet = new Set(${JSON.stringify(initialStarred)});`,
     `let srsStore = ${JSON.stringify(initialSrs)};`,
-    `let dailyGoal = ${JSON.stringify(initialDailyGoal)};`,
     engineRuntimeSource({
       categories: 'CATEGORIES',
       modes: 'PROGRESS_MODES',
       today: 'todayStr()',
       adoptState: true,
-      coreDeps: false
+      coreDeps: false,
+      goal: `{ target: ${JSON.stringify(initialDailyGoal)}, updatedAt: '' }`
     }),
     loadFunctions([
       'todayStr',
@@ -259,7 +259,20 @@ export function createEngineSandbox(options = {}) {
       'computeMasteredCount',
       'coreDone',
       'wordIsMastered',
-      'computeArticleMastery'
+      'computeArticleMastery',
+      'daysBetween',
+      'displayStreak',
+      'recordActivity',
+      'getTodayCount',
+      'creditMasteryIfNew',
+      'refreshGoalDisplay',
+      'getDailyGoalRecord',
+      'learnedPool',
+      'difficultPool',
+      'pickQuestionIndex',
+      'getVerbConjPool',
+      'selectConjSession',
+      'computeConjMasteredCount'
     ]),
     `return {
       loadProgress, loadStats, loadStarred, loadSrs,
@@ -272,6 +285,9 @@ export function createEngineSandbox(options = {}) {
       reinforceWord, reinforcePlural, unlockedIndices, activeIndices,
       masteredUnlockedIndices, maybeUnlockMore, categoryProgressPct,
       computeMasteredCount, coreDone, wordIsMastered, computeArticleMastery,
+      displayStreak, recordActivity, getTodayCount, creditMasteryIfNew, refreshGoalDisplay,
+      getDailyGoalRecord, learnedPool, difficultPool, pickQuestionIndex,
+      getVerbConjPool, selectConjSession, computeConjMasteredCount,
       getProgress: () => progress,
       setProgress: (v) => { progress = v; },
       getProgressReady: () => progressReady,
@@ -281,7 +297,8 @@ export function createEngineSandbox(options = {}) {
       getStarredSet: () => starredSet,
       getSrs: () => srsStore,
       setSrs: (v) => { srsStore = v; },
-      getDailyGoalState: () => dailyGoal,
+      getDailyGoalState: () => legacyEngine.state.goal.target,
+      getGoalState: () => legacyEngine.state.goal,
       getTimers: () => ({ progress: saveTimer, stats: statsSaveTimer })
     };`
   ].join('\n');
@@ -296,6 +313,7 @@ export function createEngineSandbox(options = {}) {
     'requestPersistentStorageOnce',
     'showToast',
     'render',
+    'document',
     'STORAGE_RESET_KEYS',
     code
   );
@@ -303,12 +321,13 @@ export function createEngineSandbox(options = {}) {
     options.categories || FIXTURE_CATEGORIES,
     appStorage,
     windowObj,
-    makeFixedDate(),
+    makeFixedDate(options.nowMs),
     fakeSetTimeout,
     fakeClearTimeout,
     persistSpy,
     showToast,
     render,
+    options.document,
     keys.STORAGE_RESET_KEYS
   );
 

@@ -149,7 +149,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     stats = { lastDate: '2026-10-02', current: 7, longest: 14, totalAnswered: 80, totalCorrect: 75, todayCount: 15 };
     starredSet = new Set(['obst_0', 'obst_1']);
     srsStore = { 'obst_0': { box: 3 } };
-    dailyGoal = 50;
+    legacyEngine.state.goal.target = 50;
 
     // Invoke actual app function
     resetAllProgress();
@@ -160,7 +160,7 @@ window.addEventListener('DOMContentLoaded', async () => {
                         stats.totalAnswered === 0 &&
                         starredSet.size === 0 &&
                         Object.keys(srsStore).length === 0 &&
-                        dailyGoal === 20;
+                        getDailyGoal() === 20;
 
     record('Reset All Progress', allKeysPurged && memoryClean, 'All storage keys (active progress, legacy, and voice preferences) purged and memory state reset.');
 

@@ -547,7 +547,6 @@ describe('Runtime Double-Key Absence & Property Test (DO 2 & 5d)', () => {
       let stats = { lastDate: null, current: 0, longest: 0, totalAnswered: 0, totalCorrect: 0, todayCount: 0 };
       let starredSet = new Set();
       let srsStore = {};
-      let dailyGoal = 20;
       const PROGRESS_MODES = ["mcq", "written", "article", "plural", "listen"];
       const UNLOCK_STEP = 5;
       const SRS_INTERVALS = [1, 3, 7, 14, 30];

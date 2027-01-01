@@ -88,7 +88,6 @@ function makeSandbox(initialSrs = {}) {
     `const appStorage = { get: (k) => window.localStorage.getItem(k), set: (k, v) => window.localStorage.setItem(k, v), remove: (k) => window.localStorage.removeItem(k) };`,
     `let srsStore = ${JSON.stringify(initialSrs)};`,
     `let exState = null;`,
-    `let dailyGoal = 20;`,
     loadFunction('todayStr'),
     loadFunction('addDaysToStr'),
     loadFunction('resolveWordId'),

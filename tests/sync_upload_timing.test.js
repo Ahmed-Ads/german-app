@@ -64,7 +64,6 @@ describe('Sync Upload Timing & Checkpoint Flush (8s debounce & dirty recovery)',
     delete globalThis.stats;
     delete globalThis.starredSet;
     delete globalThis.srsStore;
-    delete globalThis.dailyGoal;
   });
 
   // (a) a change is uploaded 8 s later and not before

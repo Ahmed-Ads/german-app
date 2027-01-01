@@ -409,7 +409,7 @@ try {
       assert('Reset In-Memory Stats Answered', stats.totalAnswered === 0, '0');
       assert('Reset In-Memory Starred', starredSet.size === 0, '0');
       assert('Reset In-Memory SRS', Object.keys(srsStore).length === 0, 'empty');
-      assert('Reset In-Memory Daily Goal', dailyGoal === 20, '20');
+      assert('Reset In-Memory Daily Goal', getDailyGoal() === 20, '20');
 
       // Assert all 7 storage keys purged
       assert('Reset Purged german-arabic-progress-v1', localStorage.getItem('german-arabic-progress-v1') === null, 'null');

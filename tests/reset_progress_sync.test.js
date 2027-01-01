@@ -27,7 +27,6 @@ describe('M2 - resetAllProgress cloud sync and stamp key cleanup', () => {
   let statsState;
   let starredSetState;
   let srsStoreState;
-  let dailyGoalState;
 
   beforeEach(() => {
     const store = new Map();
@@ -54,7 +53,6 @@ describe('M2 - resetAllProgress cloud sync and stamp key cleanup', () => {
     statsState = { lastDate: '2026-01-01', current: 3, longest: 5, totalAnswered: 10, totalCorrect: 9, todayCount: 4 };
     starredSetState = new Set(['cat1_0']);
     srsStoreState = { 'cat1_0': { box: 2 } };
-    dailyGoalState = 50;
 
     const STORAGE_KEYS = {
       PROGRESS: 'german-arabic-progress-v1',
@@ -75,7 +73,6 @@ describe('M2 - resetAllProgress cloud sync and stamp key cleanup', () => {
       'stats',
       'starredSet',
       'srsStore',
-      'dailyGoal',
       `
       ${engineRuntimeSource({ categories: '[]', modes: '[]', today: "''", adoptState: true })}
       return async function runReset() {
@@ -83,7 +80,7 @@ describe('M2 - resetAllProgress cloud sync and stamp key cleanup', () => {
         return await resetAllProgress();
       };
       `
-    )(mockWindow, mockAppStorage, STORAGE_KEYS, STORAGE_RESET_KEYS, mockToast, progressState, statsState, starredSetState, srsStoreState, dailyGoalState);
+    )(mockWindow, mockAppStorage, STORAGE_KEYS, STORAGE_RESET_KEYS, mockToast, progressState, statsState, starredSetState, srsStoreState);
   });
 
   it('removes the daily-goal stamp key and keeps the first-merge marker', async () => {

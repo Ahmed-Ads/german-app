@@ -193,8 +193,12 @@ describe('Phase B3 data safety (sync payload + storage keys unchanged)', () => {
     expect(block[0].includes('kanz_ui_')).toBe(false);
   });
 
-  it('the onboarding goal writes the existing daily-goal key and format', () => {
-    expect(html.includes('appStorage.set(DAILY_GOAL_KEY, String(clamped))')).toBe(true);
-    expect(html.includes('appStorage.get(DAILY_GOAL_KEY)')).toBe(true);
+  it('the onboarding goal writes the existing daily-goal key and format through the engine store', () => {
+    const engineStore = fs.readFileSync(path.join(rootDir, 'src', 'data', 'engine-store.js'), 'utf8');
+    const engineRoot = fs.readFileSync(path.join(rootDir, 'src', 'engine', 'index.js'), 'utf8');
+    expect(html.includes('legacyEngine.commands.setDailyGoal(g, preserveTimestamp, customTimestamp)')).toBe(true);
+    expect(engineRoot.includes('store.saveDailyGoal(clamped, goalUpdatedAt)')).toBe(true);
+    expect(engineStore.includes('s.set(DAILY_GOAL_KEY, String(target))')).toBe(true);
+    expect(engineStore.includes('getAppStorage().get(DAILY_GOAL_KEY)')).toBe(true);
   });
 });

@@ -595,6 +595,10 @@ function registerSwUpgradeSuite({ suiteTitle, testTitle, fixtureFileName, expect
           'engine/starred.js',
           'engine/progress.js',
           'engine/unlocks.js',
+          'engine/stats.js',
+          'engine/goal.js',
+          'engine/pools.js',
+          'engine/scheduler.js',
           'data/engine-store.js',
           'engine/index.js'
         ]) {
@@ -690,10 +694,18 @@ registerSwUpgradeSuite({
 });
 
 registerSwUpgradeSuite({
-  suiteTitle: 'Stage 4e-1 upgrade (v43 -> v44)',
-  testTitle: 'upgrades v43 -> v44 in one reload with 0 console errors and offline start',
+  suiteTitle: 'Stage 4e-1 upgrade (v43 -> current build)',
+  testTitle: 'upgrades v43 -> current build in one reload with 0 console errors and offline start',
   fixtureFileName: 'old_sw_v43.js',
   expectedPrevCache: 'deutsch-lernen-v43',
+  requireSingleStep: false
+});
+
+registerSwUpgradeSuite({
+  suiteTitle: 'Stage 4e-2 upgrade (v44 -> v45)',
+  testTitle: 'upgrades v44 -> v45 in one reload with 0 console errors and offline start',
+  fixtureFileName: 'old_sw_v44.js',
+  expectedPrevCache: 'deutsch-lernen-v44',
   requireSingleStep: true
 });
 
