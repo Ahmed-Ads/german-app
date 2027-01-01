@@ -492,9 +492,9 @@ describe('engine characterization mutation self-test (throw-away logic copies)',
   it('changing applyResult (cur + 1 -> cur + 2) makes the golden replay fail', async () => {
     const subset = fixture.traces.slice(0, 25);
     const res = await countMismatchedSessions(subset, {
-      fnPatches: [{
-        from: 'setWordCount(catId, mode, idx, Math.min(th, cur + 1));',
-        to: 'setWordCount(catId, mode, idx, Math.min(th, cur + 2));'
+      enginePatches: [{
+        from: 'engine.commands.setWordCount(catId, mode, idx, Math.min(th, cur + 1));',
+        to: 'engine.commands.setWordCount(catId, mode, idx, Math.min(th, cur + 2));'
       }]
     });
     expect(res.mismatchedSessions).toBeGreaterThan(0);

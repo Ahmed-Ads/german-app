@@ -5,7 +5,8 @@
  * and queries through the injected store and clock. Stage 4e-1 adds the
  * progress and unlock commands/queries with their exact persistence points.
  * Stage 4e-2 adds stats, daily-goal, pool and scheduler commands/queries and
- * goal hydration.
+ * goal hydration. Stage 4f adds the applyResult transaction and
+ * resetLearningState command.
  */
 
 function createEngine(options){
@@ -161,7 +162,14 @@ function createEngine(options){
       const credited = statsCreditMasteryIfNew(state, categories, catId, mode, idx, wid, th);
       if(!credited) return false;
       persistStats();
+      emit({ type: 'goalProgress', catId: catId, mode: mode, idx: idx });
       return true;
+    },
+    applyResult(catId, mode, idx, ok, opts){
+      return transactionsApplyResult({ commands, queries, emit }, catId, mode, idx, ok, opts);
+    },
+    resetLearningState(){
+      return reset();
     },
     setDailyGoal(g, preserveTimestamp = false, customTimestamp = null){
       const clamped = goalNormalizeDailyGoal(g);

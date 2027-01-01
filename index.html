@@ -92,25 +92,26 @@
 <script src="sync/firebase_adapter.js"></script>
 <script src="sync/sync_manager.js"></script>
 <script src="data/categories.js"></script>
-<script src="src/core/dates.js?v=45"></script>
-<script src="src/core/text.js?v=45"></script>
-<script src="src/core/srs-pure.js?v=45"></script>
-<script src="src/data/keys.js?v=45"></script>
-<script src="src/data/storage-port.js?v=45"></script>
-<script src="src/engine/config.js?v=45"></script>
-<script src="src/engine/ids.js?v=45"></script>
-<script src="src/engine/answer.js?v=45"></script>
-<script src="src/engine/state.js?v=45"></script>
-<script src="src/engine/srs.js?v=45"></script>
-<script src="src/engine/starred.js?v=45"></script>
-<script src="src/engine/progress.js?v=45"></script>
-<script src="src/engine/unlocks.js?v=45"></script>
-<script src="src/engine/stats.js?v=45"></script>
-<script src="src/engine/goal.js?v=45"></script>
-<script src="src/engine/pools.js?v=45"></script>
-<script src="src/engine/scheduler.js?v=45"></script>
-<script src="src/data/engine-store.js?v=45"></script>
-<script src="src/engine/index.js?v=45"></script>
+<script src="src/core/dates.js?v=46"></script>
+<script src="src/core/text.js?v=46"></script>
+<script src="src/core/srs-pure.js?v=46"></script>
+<script src="src/data/keys.js?v=46"></script>
+<script src="src/data/storage-port.js?v=46"></script>
+<script src="src/engine/config.js?v=46"></script>
+<script src="src/engine/ids.js?v=46"></script>
+<script src="src/engine/answer.js?v=46"></script>
+<script src="src/engine/state.js?v=46"></script>
+<script src="src/engine/srs.js?v=46"></script>
+<script src="src/engine/starred.js?v=46"></script>
+<script src="src/engine/progress.js?v=46"></script>
+<script src="src/engine/unlocks.js?v=46"></script>
+<script src="src/engine/stats.js?v=46"></script>
+<script src="src/engine/goal.js?v=46"></script>
+<script src="src/engine/pools.js?v=46"></script>
+<script src="src/engine/scheduler.js?v=46"></script>
+<script src="src/engine/transactions.js?v=46"></script>
+<script src="src/data/engine-store.js?v=46"></script>
+<script src="src/engine/index.js?v=46"></script>
 <script>
 /* ======================= FIREBASE BUNDLE LAZY LOADER ======================= */
 let _firebaseBundlePromise = null;
@@ -6597,6 +6598,9 @@ function refreshGoalDisplay(){
   const streakEl = document.querySelector('#headStreakBtn .streak-num');
   if(streakEl) streakEl.textContent = String(displayStreak());
 }
+legacyEngine.subscribe(function(event){
+  if(event && event.type === 'goalProgress') refreshGoalDisplay();
+});
 
 // A word counts as fully "mastered" only once every mode it can be tested
 // in (mcq/written, plus article for noun categories) has reached threshold.
@@ -6641,7 +6645,7 @@ async function resetAllProgress(){
     }
   }
 
-  legacyEngine.reset();
+  legacyEngine.commands.resetLearningState();
   mirrorGlobals();
 
   // Removal list is derived from the frozen key registry (removedOnReset).
@@ -11700,34 +11704,12 @@ function renderQuestion(cat, mode, idx, w){
 
 
 function creditMasteryIfNew(catId, mode, idx, wid, th){
-  if(legacyEngine.commands.creditMasteryIfNew(catId, mode, idx, wid, th)) refreshGoalDisplay();
+  legacyEngine.commands.creditMasteryIfNew(catId, mode, idx, wid, th);
 }
 if(typeof window !== 'undefined'){ window.creditMasteryIfNew = creditMasteryIfNew; }
 
 function applyResult(catId, mode, idx, ok){
-  if(!PROGRESS_MODES.includes(mode)){
-    throw new Error(`Unknown progress mode: ${mode}`);
-  }
-  if(exState && (exState.kind === 'globalStep' || exState.kind === 'diffStep' || exState.kind === 'srsStep' || exState.kind === 'starStep')) exState.lastOk = ok;
-  updateSrs(catId, idx, ok, mode);
-  recordActivity(ok);
-  refreshGoalDisplay();
-  const th = threshFor(mode);
-  const cur = getWordCount(catId, mode, idx);
-  if(ok){
-    setWordCount(catId, mode, idx, Math.min(th, cur + 1));
-    if(cur < th && cur + 1 >= th){
-      creditMasteryIfNew(catId, mode, idx, null, th);
-    }
-  } else {
-    // wrong: if it was mastered (review), demote it back into active practice
-    // otherwise just reset streak-ish progress down a bit (not to zero, to avoid discouragement)
-    if(cur >= th){
-      setWordCount(catId, mode, idx, Math.max(0, th - 3));
-    } else {
-      setWordCount(catId, mode, idx, Math.max(0, cur - 1));
-    }
-  }
+  legacyEngine.commands.applyResult(catId, mode, idx, ok, { session: exState });
 }
 
 
