@@ -269,14 +269,17 @@ describe('source contract: Stage 4c engine state mirrors', () => {
       'Sync starred replacement must call mirrorGlobals() before saving');
   });
 
-  it('setDailyGoal remains in index.html with its inline goal write and ISO timestamp', () => {
+  it('setDailyGoal remains in index.html as a wrapper over the Stage 4e-2 engine command', () => {
     const text = html();
     assertContains(text, 'function setDailyGoal(g, preserveTimestamp = false, customTimestamp = null){',
-      'setDailyGoal must stay in index.html until Stage 4f');
-    assertContains(text, 'if(appStorage) appStorage.set(DAILY_GOAL_KEY, String(clamped));',
-      'setDailyGoal goal write must stay inline (pinned by home_onboarding test)');
-    assertContains(text, 'goalUpdatedAt = new Date().toISOString();',
-      'setDailyGoal must keep using new Date().toISOString() for the default timestamp');
+      'setDailyGoal must stay in index.html');
+    assertContains(text, 'const clamped = legacyEngine.commands.setDailyGoal(g, preserveTimestamp, customTimestamp);',
+      'setDailyGoal must delegate to the engine command');
+    const root = readRepoFile('src/engine/index.js');
+    assertContains(root, 'goalUpdatedAt = new Date(nowMs()).toISOString();',
+      'goal default timestamp must use the injected clock');
+    assertContains(root, 'store.saveDailyGoal(clamped, goalUpdatedAt);',
+      'goal write must go through the injected store');
   });
 });
 
@@ -295,14 +298,14 @@ describe('source contract: Stage 4d SRS and starred engine commands', () => {
     return text.slice(start, end);
   }
 
-  it('index.html loads the pure SRS/starred modules at v44 before the store and composition root', () => {
+  it('index.html loads the pure SRS/starred modules at v45 before the store and composition root', () => {
     const text = html();
-    assertContains(text, '<script src="src/engine/srs.js?v=44"></script>', 'srs.js script tag missing');
-    assertContains(text, '<script src="src/engine/starred.js?v=44"></script>', 'starred.js script tag missing');
-    const srsTag = text.indexOf('src/engine/srs.js?v=44');
-    const starredTag = text.indexOf('src/engine/starred.js?v=44');
-    const storeTag = text.indexOf('src/data/engine-store.js?v=44');
-    const rootTag = text.indexOf('src/engine/index.js?v=44');
+    assertContains(text, '<script src="src/engine/srs.js?v=45"></script>', 'srs.js script tag missing');
+    assertContains(text, '<script src="src/engine/starred.js?v=45"></script>', 'starred.js script tag missing');
+    const srsTag = text.indexOf('src/engine/srs.js?v=45');
+    const starredTag = text.indexOf('src/engine/starred.js?v=45');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=45');
+    const rootTag = text.indexOf('src/engine/index.js?v=45');
     expect(srsTag).toBeLessThan(starredTag);
     expect(starredTag).toBeLessThan(storeTag);
     expect(storeTag).toBeLessThan(rootTag);
@@ -388,15 +391,15 @@ describe('source contract: Stage 4e-1 progress and unlock engine modules', () =>
     return text.slice(start, end);
   }
 
-  it('index.html loads progress.js then unlocks.js at v44 before the store and composition root', () => {
+  it('index.html loads progress.js then unlocks.js at v45 before the store and composition root', () => {
     const text = html();
-    assertContains(text, '<script src="src/engine/progress.js?v=44"></script>', 'progress.js script tag missing');
-    assertContains(text, '<script src="src/engine/unlocks.js?v=44"></script>', 'unlocks.js script tag missing');
-    const starredTag = text.indexOf('src/engine/starred.js?v=44');
-    const progressTag = text.indexOf('src/engine/progress.js?v=44');
-    const unlocksTag = text.indexOf('src/engine/unlocks.js?v=44');
-    const storeTag = text.indexOf('src/data/engine-store.js?v=44');
-    const rootTag = text.indexOf('src/engine/index.js?v=44');
+    assertContains(text, '<script src="src/engine/progress.js?v=45"></script>', 'progress.js script tag missing');
+    assertContains(text, '<script src="src/engine/unlocks.js?v=45"></script>', 'unlocks.js script tag missing');
+    const starredTag = text.indexOf('src/engine/starred.js?v=45');
+    const progressTag = text.indexOf('src/engine/progress.js?v=45');
+    const unlocksTag = text.indexOf('src/engine/unlocks.js?v=45');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=45');
+    const rootTag = text.indexOf('src/engine/index.js?v=45');
     expect(starredTag).toBeLessThan(progressTag);
     expect(progressTag).toBeLessThan(unlocksTag);
     expect(unlocksTag).toBeLessThan(storeTag);
@@ -464,6 +467,167 @@ describe('source contract: Stage 4e-1 progress and unlock engine modules', () =>
     for (const name of ['getWordCount', 'computeMasteredCount', 'coreDone', 'unlockedIndices', 'activeIndices', 'masteredUnlockedIndices', 'categoryProgressPct', 'wordIsMastered', 'computeArticleMastery']) {
       expect(root, `engine queries.${name} missing`).toContain(`${name}(`);
     }
+  });
+});
+
+describe('source contract: Stage 4e-2 stats, goal, pool and scheduler engine modules', () => {
+  const html = () => readRepoFile('index.html');
+  const statsModule = () => readRepoFile('src/engine/stats.js');
+  const goalModule = () => readRepoFile('src/engine/goal.js');
+  const poolsModule = () => readRepoFile('src/engine/pools.js');
+  const schedulerModule = () => readRepoFile('src/engine/scheduler.js');
+  const engineRoot = () => readRepoFile('src/engine/index.js');
+
+  function fnBlock(text, name, nextName) {
+    const start = text.indexOf(`function ${name}(`);
+    expect(start, `${name} wrapper is missing`).toBeGreaterThanOrEqual(0);
+    const endToken = nextName.startsWith('/') ? nextName : `function ${nextName}(`;
+    const end = text.indexOf(endToken, start + 1);
+    expect(end, `${nextName} wrapper is missing`).toBeGreaterThan(start);
+    return text.slice(start, end);
+  }
+
+  it('index.html loads stats, goal, pools and scheduler at v45 in order before the store and composition root', () => {
+    const text = html();
+    const tags = ['stats', 'goal', 'pools', 'scheduler'];
+    for (const name of tags) {
+      assertContains(text, `<script src="src/engine/${name}.js?v=45"></script>`, `${name}.js script tag missing`);
+    }
+    const unlocksTag = text.indexOf('src/engine/unlocks.js?v=45');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=45');
+    const rootTag = text.indexOf('src/engine/index.js?v=45');
+    let previous = unlocksTag;
+    for (const name of tags) {
+      const tag = text.indexOf(`src/engine/${name}.js?v=45`);
+      expect(tag, `${name}.js must come after unlocks.js`).toBeGreaterThan(previous);
+      previous = tag;
+    }
+    expect(previous).toBeLessThan(storeTag);
+    expect(storeTag).toBeLessThan(rootTag);
+  });
+
+  it('the twelve legacy wrappers stay in index.html and delegate to legacyEngine', () => {
+    const text = html();
+    const wrappers = [
+      ['displayStreak', 'recordActivity', 'return legacyEngine.queries.displayStreak();'],
+      ['recordActivity', 'refreshGoalDisplay', 'legacyEngine.commands.recordActivity(ok);'],
+      ['getTodayCount', 'validateBackupData', 'return legacyEngine.queries.getTodayCount();'],
+      ['creditMasteryIfNew', 'applyResult', 'if(legacyEngine.commands.creditMasteryIfNew(catId, mode, idx, wid, th)) refreshGoalDisplay();'],
+      ['getDailyGoalRecord', 'getDailyGoal', 'return legacyEngine.queries.getDailyGoalRecord();'],
+      ['setDailyGoal', 'getTodayCount', 'const clamped = legacyEngine.commands.setDailyGoal(g, preserveTimestamp, customTimestamp);'],
+      ['learnedPool', 'difficultPool', 'return legacyEngine.queries.learnedPool();'],
+      ['difficultPool', 'unlockedIndices', 'return legacyEngine.queries.difficultPool(mode);'],
+      ['pickQuestionIndex', 'renderUmlautBar', 'return legacyEngine.queries.pickQuestionIndex(catId, mode, lastIdx);'],
+      ['getVerbConjPool', 'selectConjSession', 'return legacyEngine.queries.getVerbConjPool();'],
+      ['selectConjSession', 'newConjState', 'return legacyEngine.queries.selectConjSession(pool, getCountFn, maxCount);'],
+      ['computeConjMasteredCount', 'newConjState', 'return legacyEngine.queries.computeConjMasteredCount();']
+    ];
+    for (const [name, next, delegation] of wrappers) {
+      const block = fnBlock(text, name, next);
+      expect(block, `${name} must delegate to legacyEngine`).toContain(delegation);
+      expect(block, `${name} wrapper must not contain a second implementation`).not.toMatch(/PROGRESS_MODES|resolveWordIdIn|threshFor|daysBetween|CATEGORIES|Math\.random|appStorage/);
+    }
+  });
+
+  it('recordActivity and creditMasteryIfNew keep their exact persistence and UI order', () => {
+    const root = engineRoot();
+    assertContains(root,
+      "function persistStats(){\n    if(store && typeof store.saveStats === 'function') store.saveStats(() => state.stats);\n    if(store && typeof store.notifyChange === 'function') store.notifyChange();\n  }",
+      'stats save must precede notifyChange');
+    assertContains(root,
+      'statsRecordActivity(state, ok, nowToday, requestPersistNow);\n      persistStats();',
+      'recordActivity must pass the persist hook before saving stats');
+    assertContains(root,
+      'const credited = statsCreditMasteryIfNew(state, categories, catId, mode, idx, wid, th);\n      if(!credited) return false;\n      persistStats();\n      return true;',
+      'creditMasteryIfNew must save/notify only when a mastery was credited');
+    const wrapper = fnBlock(html(), 'creditMasteryIfNew', 'applyResult');
+    expect(wrapper).toContain('if(legacyEngine.commands.creditMasteryIfNew(catId, mode, idx, wid, th)) refreshGoalDisplay();');
+    expect(wrapper, 'UI refresh must not run inside the pure engine command').not.toMatch(/saveStats|notifyChange/);
+  });
+
+  it('daily goal hydration and command use state/store/clock with no dead implicit global', () => {
+    const text = html();
+    assertContains(text, 'legacyEngine.hydrateGoal(legacyEngineStore.loadDailyGoal());',
+      'init() must hydrate engine.state.goal from the store without extra writes');
+    assertContains(text, 'legacyEngine.commands.setDailyGoal(g, preserveTimestamp, customTimestamp);',
+      'setDailyGoal must delegate the write and timestamp to the engine command');
+    const { block: mirror } = (() => {
+      const start = text.indexOf('function mirrorGlobals(){');
+      const end = text.indexOf('\n}', start);
+      return { block: text.slice(start, end + 2) };
+    })();
+    expect(mirror, 'mirrorGlobals must not write the dead dailyGoal global').not.toContain('dailyGoal');
+    expect(text, 'index.html must not assign the dead implicit dailyGoal global').not.toMatch(/(^|[^.\w$])dailyGoal\s*=/m);
+
+    const root = engineRoot();
+    assertContains(root,
+      'setDailyGoal(g, preserveTimestamp = false, customTimestamp = null){',
+      'engine commands.setDailyGoal missing');
+    assertContains(root, 'const clamped = goalNormalizeDailyGoal(g);',
+      'goal normalization must live in src/engine/goal.js');
+    assertContains(root, 'goalUpdatedAt = new Date(nowMs()).toISOString();',
+      'goal default timestamp must use the injected clock');
+    assertContains(root, 'store.saveDailyGoal(clamped, goalUpdatedAt);',
+      'goal write must go through the injected store');
+    assertContains(readRepoFile('src/engine/state.js'), 'function hydrateGoal(parsed){',
+      'hydrateGoal must live in src/engine/state.js');
+    assertContains(readRepoFile('src/engine/state.js'), 'hydrateGoal,',
+      'hydrateGoal must be exported by state.js');
+    assertContains(root, 'hydrateGoal: hydrateGoalState,',
+      'engine must expose hydrateGoal');
+  });
+
+  it('engine index exposes the 4e-2 commands and queries', () => {
+    const root = engineRoot();
+    for (const name of ['recordActivity', 'creditMasteryIfNew', 'setDailyGoal']) {
+      expect(root, `engine commands.${name} missing`).toContain(`${name}(`);
+    }
+    for (const name of ['displayStreak', 'getTodayCount', 'getDailyGoalRecord', 'learnedPool', 'difficultPool', 'pickQuestionIndex', 'getVerbConjPool', 'selectConjSession', 'computeConjMasteredCount']) {
+      expect(root, `engine queries.${name} missing`).toContain(`${name}(`);
+    }
+  });
+
+  it('the new pure modules never touch DOM, window, storage, Date or Math.random', () => {
+    for (const [label, text] of [
+      ['src/engine/stats.js', statsModule()],
+      ['src/engine/goal.js', goalModule()],
+      ['src/engine/pools.js', poolsModule()],
+      ['src/engine/scheduler.js', schedulerModule()]
+    ]) {
+      const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+      for (const forbidden of ['window.', 'document.', 'localStorage', 'appStorage', 'new Date', 'Date.now', 'Math.random', 'showToast(', 'render(']) {
+        expect(code, `${label} must not reference ${forbidden}`).not.toContain(forbidden);
+      }
+    }
+  });
+
+  it('the pure modules own the extracted logic and the engine delegates to them', () => {
+    assertContains(statsModule(), 'function statsDisplayStreak(state, today){', 'displayStreak logic missing from stats.js');
+    assertContains(statsModule(), 'function statsRecordActivity(state, ok, todayFn, onAnswered){', 'recordActivity logic missing from stats.js');
+    assertContains(statsModule(), 'function statsGetTodayCount(state, today){', 'getTodayCount logic missing from stats.js');
+    assertContains(statsModule(), 'function statsCreditMasteryIfNew(state, categories, catId, mode, idx, wid, th){', 'creditMasteryIfNew logic missing from stats.js');
+    assertContains(goalModule(), 'function goalNormalizeDailyGoal(g){', 'normalizeDailyGoal logic missing from goal.js');
+    assertContains(goalModule(), 'function goalGetDailyGoalRecord(store){', 'getDailyGoalRecord logic missing from goal.js');
+    assertContains(poolsModule(), 'function poolsLearnedPool(state, categories){', 'learnedPool logic missing from pools.js');
+    assertContains(poolsModule(), 'function poolsDifficultPool(state, categories, mode){', 'difficultPool logic missing from pools.js');
+    assertContains(schedulerModule(), 'function schedulerPickQuestionIndex(state, categories, catId, mode, lastIdx, rng){', 'pickQuestionIndex logic missing from scheduler.js');
+    assertContains(schedulerModule(), 'function schedulerGetVerbConjPool(state, categories){', 'getVerbConjPool logic missing from scheduler.js');
+    assertContains(schedulerModule(), 'function schedulerSelectConjSession(state, categories, pool, getCountFn, maxCount, rng){', 'selectConjSession logic missing from scheduler.js');
+    assertContains(schedulerModule(), 'function schedulerComputeConjMasteredCount(state, categories){', 'computeConjMasteredCount logic missing from scheduler.js');
+    const root = engineRoot();
+    assertContains(root, 'return statsDisplayStreak(state, nowToday());', 'displayStreak query must delegate');
+    assertContains(root, 'statsRecordActivity(state, ok, nowToday, requestPersistNow);', 'recordActivity command must delegate');
+    assertContains(root, 'const credited = statsCreditMasteryIfNew(state, categories, catId, mode, idx, wid, th);\n      if(!credited) return false;\n      persistStats();\n      return true;', 'creditMasteryIfNew command must delegate');
+    assertContains(root, 'const clamped = goalNormalizeDailyGoal(g);', 'setDailyGoal must use normalizeDailyGoal');
+    assertContains(root, 'return goalGetDailyGoalRecord(store);', 'getDailyGoalRecord query must delegate');
+    assertContains(root, 'return poolsLearnedPool(state, categories);', 'learnedPool query must delegate');
+    assertContains(root, 'return poolsDifficultPool(state, categories, mode);', 'difficultPool query must delegate');
+    assertContains(root, 'return schedulerPickQuestionIndex(state, categories, catId, mode, lastIdx, rng);', 'pickQuestionIndex query must delegate');
+    assertContains(root, 'return schedulerGetVerbConjPool(state, categories);', 'getVerbConjPool query must delegate');
+    assertContains(root, 'return schedulerSelectConjSession(state, categories, pool, getCountFn, maxCount, rng);', 'selectConjSession query must delegate');
+    assertContains(root, 'return schedulerComputeConjMasteredCount(state, categories);', 'computeConjMasteredCount query must delegate');
+    assertContains(root, "const rng = typeof opts.rng === 'function' ? opts.rng : function(){",
+      'default rng must resolve Math.random at call time, not load time');
   });
 });
 

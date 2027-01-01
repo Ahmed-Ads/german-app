@@ -92,21 +92,25 @@
 <script src="sync/firebase_adapter.js"></script>
 <script src="sync/sync_manager.js"></script>
 <script src="data/categories.js"></script>
-<script src="src/core/dates.js?v=44"></script>
-<script src="src/core/text.js?v=44"></script>
-<script src="src/core/srs-pure.js?v=44"></script>
-<script src="src/data/keys.js?v=44"></script>
-<script src="src/data/storage-port.js?v=44"></script>
-<script src="src/engine/config.js?v=44"></script>
-<script src="src/engine/ids.js?v=44"></script>
-<script src="src/engine/answer.js?v=44"></script>
-<script src="src/engine/state.js?v=44"></script>
-<script src="src/engine/srs.js?v=44"></script>
-<script src="src/engine/starred.js?v=44"></script>
-<script src="src/engine/progress.js?v=44"></script>
-<script src="src/engine/unlocks.js?v=44"></script>
-<script src="src/data/engine-store.js?v=44"></script>
-<script src="src/engine/index.js?v=44"></script>
+<script src="src/core/dates.js?v=45"></script>
+<script src="src/core/text.js?v=45"></script>
+<script src="src/core/srs-pure.js?v=45"></script>
+<script src="src/data/keys.js?v=45"></script>
+<script src="src/data/storage-port.js?v=45"></script>
+<script src="src/engine/config.js?v=45"></script>
+<script src="src/engine/ids.js?v=45"></script>
+<script src="src/engine/answer.js?v=45"></script>
+<script src="src/engine/state.js?v=45"></script>
+<script src="src/engine/srs.js?v=45"></script>
+<script src="src/engine/starred.js?v=45"></script>
+<script src="src/engine/progress.js?v=45"></script>
+<script src="src/engine/unlocks.js?v=45"></script>
+<script src="src/engine/stats.js?v=45"></script>
+<script src="src/engine/goal.js?v=45"></script>
+<script src="src/engine/pools.js?v=45"></script>
+<script src="src/engine/scheduler.js?v=45"></script>
+<script src="src/data/engine-store.js?v=45"></script>
+<script src="src/engine/index.js?v=45"></script>
 <script>
 /* ======================= FIREBASE BUNDLE LAZY LOADER ======================= */
 let _firebaseBundlePromise = null;
@@ -6528,7 +6532,6 @@ function mirrorGlobals(){
   stats = legacyEngine.state.stats;
   starredSet = legacyEngine.state.starred;
   srsStore = legacyEngine.state.srs;
-  dailyGoal = legacyEngine.state.goal.target;
   if(typeof window !== 'undefined'){
     window.progress = progress;
     window.stats = stats;
@@ -6574,31 +6577,13 @@ function saveStatsSoon(){
 // than a day since their last recorded activity, the streak is broken even
 // though we don't overwrite the stored number until they act again.
 function displayStreak(){
-  if(!stats.lastDate) return 0;
-  const diff = daysBetween(stats.lastDate, todayStr());
-  return diff <= 1 ? stats.current : 0;
+  return legacyEngine.queries.displayStreak();
 }
 
 // Call this on every answered question, anywhere in the app (normal
 // practice modes, global review, difficult bank, quiz, section review).
 function recordActivity(ok){
-  stats.totalAnswered = (stats.totalAnswered || 0) + 1;
-  requestPersistentStorageOnce();
-  if(ok) stats.totalCorrect = (stats.totalCorrect || 0) + 1;
-  const today = todayStr();
-  if(stats.lastDate !== today){
-    if(stats.lastDate){
-      const diff = daysBetween(stats.lastDate, today);
-      stats.current = (diff === 1) ? (stats.current || 0) + 1 : 1;
-    } else {
-      stats.current = 1;
-    }
-    stats.lastDate = today;
-    stats.todayCount = 0;
-    if(stats.current > (stats.longest || 0)) stats.longest = stats.current;
-  }
-  saveStatsSoon();
-  if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
+  legacyEngine.commands.recordActivity(ok);
 }
 
 // Refreshes the 🎯 goal number and streak badge in the existing header DOM
@@ -6686,24 +6671,7 @@ function reinforcePlural(catId, idx){
 // introduced to (unlocked) in any category they've started practicing.
 // Used by the global "review all" screen.
 function learnedPool(){
-  // A word only counts as "learned" if the learner has actually answered it
-  // correctly at least once in some mode (counts[idx] > 0) — NOT just because
-  // it fell inside the default "unlocked" window, which gets seeded (and can
-  // get bumped) as a side effect of simply rendering progress bars on the
-  // home/modes screens, even for modes the learner never actually opened.
-  const pool = [];
-  CATEGORIES.forEach(cat=>{
-    const catProg = progress[cat.id];
-    if(!catProg) return; // never opened this category at all
-    const modes = cat.hasArticles ? ['mcq','written','article'] : ['mcq','written'];
-    for(let i=0;i<cat.words.length;i++){
-      const w = cat.words[i];
-      if(w && w.id && isMastered(w.id)) continue;
-      const sources = modes.filter(m => catProg[m] && (((w && w.id && catProg[m].counts && catProg[m].counts[w.id]) || 0) > 0));
-      if(sources.length) pool.push({ catId: cat.id, idx: i, sources });
-    }
-  });
-  return pool;
+  return legacyEngine.queries.learnedPool();
 }
 
 // Pool of {catId, idx, count, th} for words the learner has attempted in a
@@ -6712,25 +6680,7 @@ function learnedPool(){
 // are exactly the words worth surfacing. Sorted hardest (lowest count/th
 // ratio) first. Used by the "بنك الكلمات الصعبة" difficult-words bank.
 function difficultPool(mode){
-  const th = threshFor(mode);
-  const pool = [];
-  CATEGORIES.forEach(cat=>{
-    if(mode === 'article' && !cat.hasArticles) return;
-    const catProg = progress[cat.id];
-    if(!catProg || !catProg[mode]) return;
-    const counts = catProg[mode].counts || {};
-    const wordMap = new Map();
-    cat.words.forEach((w, i) => { wordMap.set(w.id, i); });
-    Object.keys(counts).forEach(k=>{
-      const idx = wordMap.get(k);
-      if(idx === undefined) return; // tolerate and silently drop deleted/unknown ids
-      if(isMastered(k)) return;
-      const c = counts[k] || 0;
-      if(c < th) pool.push({ catId: cat.id, idx, count: c, th });
-    });
-  });
-  pool.sort((a,b) => (a.count/a.th) - (b.count/b.th));
-  return pool;
+  return legacyEngine.queries.difficultPool(mode);
 }
 
 function unlockedIndices(catId, mode){
@@ -7322,10 +7272,7 @@ function setDailyGoalUpdatedAt(ts){
   legacyEngineStore.setDailyGoalUpdatedAt(ts);
 }
 function getDailyGoalRecord(){
-  return {
-    target: getDailyGoal(),
-    updatedAt: getDailyGoalUpdatedAt()
-  };
+  return legacyEngine.queries.getDailyGoalRecord();
 }
 function getDailyGoal(){
   try {
@@ -7341,27 +7288,14 @@ function getDailyGoal(){
 }
 function setDailyGoal(g, preserveTimestamp = false, customTimestamp = null){
   try {
-    const clamped = Math.max(5, Math.min(200, Math.round(Number(g) || 20)));
-    if(appStorage) appStorage.set(DAILY_GOAL_KEY, String(clamped));
-    let goalUpdatedAt = legacyEngine.state.goal.updatedAt;
-    if(customTimestamp !== null){
-      goalUpdatedAt = customTimestamp || '';
-      setDailyGoalUpdatedAt(customTimestamp);
-    } else if(!preserveTimestamp){
-      goalUpdatedAt = new Date().toISOString();
-      setDailyGoalUpdatedAt(goalUpdatedAt);
-    }
-    legacyEngine.state.goal.target = clamped;
-    legacyEngine.state.goal.updatedAt = goalUpdatedAt;
-    dailyGoal = clamped;
+    const clamped = legacyEngine.commands.setDailyGoal(g, preserveTimestamp, customTimestamp);
     if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
     showToast(`تم تعيين الهدف اليومي إلى ${arCount(clamped,'word',{obl:true})} 🎯`);
     render();
   } catch(e){}
 }
 function getTodayCount(){
-  if(!stats || stats.lastDate !== todayStr()) return 0;
-  return stats.todayCount || 0;
+  return legacyEngine.queries.getTodayCount();
 }
 
 /* ---------- Backup & Restore Validation ---------- */
@@ -8379,48 +8313,15 @@ function checkConjAnswer(inputVal, wordId, stage, pronounIndex){
 }
 
 function getVerbConjPool(){
-  const cat = typeof CATEGORIES !== 'undefined' ? CATEGORIES.find(c => c.id === 'verben') : null;
-  if(!cat || !Array.isArray(cat.words)) return [];
-  if(typeof progress === 'undefined' || !progress || !progress['verben']) return [];
-  const catProg = progress['verben'];
-  const modes = ['mcq', 'written', 'listen'];
-  const pool = [];
-  for(let i=0; i<cat.words.length; i++){
-    const w = cat.words[i];
-    if(!w || !w.id) continue;
-    const isUnlocked = modes.some(m => catProg[m] && catProg[m].counts && ((catProg[m].counts[w.id] || 0) > 0));
-    if(isUnlocked){
-      pool.push(i);
-    }
-  }
-  return pool;
+  return legacyEngine.queries.getVerbConjPool();
 }
 
 function selectConjSession(pool, getCountFn, maxCount = 10){
-  if(!Array.isArray(pool) || pool.length < 3) return [];
-  const fn = typeof getCountFn === 'function' ? getCountFn : (idx => getWordCount('verben', 'conj', idx));
-
-  const items = pool.map(idx => ({
-    idx,
-    count: fn(idx),
-    rnd: Math.random()
-  }));
-
-  items.sort((a, b) => (a.count - b.count) || (a.rnd - b.rnd));
-
-  const countToTake = Math.min(maxCount, items.length);
-  return items.slice(0, countToTake).map(item => item.idx);
+  return legacyEngine.queries.selectConjSession(pool, getCountFn, maxCount);
 }
 
 function computeConjMasteredCount(){
-  const cat = typeof CATEGORIES !== 'undefined' ? CATEGORIES.find(c => c.id === 'verben') : null;
-  if(!cat || !Array.isArray(cat.words)) return 0;
-  const th = threshFor('conj');
-  let mastered = 0;
-  for(let i=0; i<cat.words.length; i++){
-    if(getWordCount('verben', 'conj', i) >= th) mastered++;
-  }
-  return mastered;
+  return legacyEngine.queries.computeConjMasteredCount();
 }
 
 let conjState = null;
@@ -10511,25 +10412,7 @@ function renderWordList(){
 
 /* ------------ exercise engine ------------ */
 function pickQuestionIndex(catId, mode, lastIdx){
-  maybeUnlockMore(catId, mode);
-  const active = activeIndices(catId, mode);
-  const mastered = masteredUnlockedIndices(catId, mode);
-  if(active.length === 0 && mastered.length === 0) return null; // done entirely
-
-  // Never pick the exact same word twice in a row when alternatives are available
-  if(mastered.length > 0 && active.length > 0 && Math.random() < 0.2){
-    let pool = mastered;
-    if(pool.length > 1 && lastIdx !== undefined && lastIdx !== null) pool = pool.filter(i => i !== lastIdx);
-    return { idx: pool[Math.floor(Math.random()*pool.length)], review:true };
-  }
-  if(active.length === 0){
-    let pool = mastered;
-    if(pool.length > 1 && lastIdx !== undefined && lastIdx !== null) pool = pool.filter(i => i !== lastIdx);
-    return { idx: pool[Math.floor(Math.random()*pool.length)], review:true };
-  }
-  let pool = active;
-  if(pool.length > 1 && lastIdx !== undefined && lastIdx !== null) pool = pool.filter(i => i !== lastIdx);
-  return { idx: pool[Math.floor(Math.random()*pool.length)], review:false };
+  return legacyEngine.queries.pickQuestionIndex(catId, mode, lastIdx);
 }
 
 function renderUmlautBar(inputEl, mountTarget){
@@ -11817,28 +11700,7 @@ function renderQuestion(cat, mode, idx, w){
 
 
 function creditMasteryIfNew(catId, mode, idx, wid, th){
-  if(typeof wid === 'number' && th === undefined){
-    th = wid;
-    wid = null;
-  }
-  const wordId = wid || resolveWordId(catId, idx);
-  if(!wordId) return;
-  const threshold = th || threshFor(mode);
-  const catProg = progress[catId];
-  if(catProg){
-    for(let i=0; i<PROGRESS_MODES.length; i++){
-      const m = PROGRESS_MODES[i];
-      if(m === mode) continue;
-      const mProg = catProg[m];
-      if(mProg && mProg.counts && (mProg.counts[wordId] || 0) >= threshFor(m)){
-        return; // Already mastered in another mode; do not double count
-      }
-    }
-  }
-  stats.todayCount = (stats.todayCount || 0) + 1;
-  saveStatsSoon();
-  if(typeof window !== 'undefined' && window.syncManager) window.syncManager.notifyChange();
-  refreshGoalDisplay();
+  if(legacyEngine.commands.creditMasteryIfNew(catId, mode, idx, wid, th)) refreshGoalDisplay();
 }
 if(typeof window !== 'undefined'){ window.creditMasteryIfNew = creditMasteryIfNew; }
 
@@ -12043,6 +11905,7 @@ document.addEventListener('click', (e) => {
 async function init(){
   app.innerHTML = `<div class="done-card"><h2>...جارِ تحميل تقدّمك</h2></div>`;
   await Promise.all([loadProgress(), loadStats(), loadStarred(), loadSrs()]);
+  legacyEngine.hydrateGoal(legacyEngineStore.loadDailyGoal());
 
   function hasLegacyStoredKeys(){
     if(progress && typeof progress === 'object'){
@@ -12152,7 +12015,6 @@ async function init(){
             }
             legacyEngine.state.goal.target = target;
             if(updatedAt) legacyEngine.state.goal.updatedAt = updatedAt;
-            dailyGoal = legacyEngine.state.goal.target;
           }
         }
       }

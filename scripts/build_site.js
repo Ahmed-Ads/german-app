@@ -259,6 +259,10 @@ function buildSite(customSiteDir = null, options = {}) {
     { src: 'src/engine/starred.js', dest: 'src/engine/starred.js' },
     { src: 'src/engine/progress.js', dest: 'src/engine/progress.js' },
     { src: 'src/engine/unlocks.js', dest: 'src/engine/unlocks.js' },
+    { src: 'src/engine/stats.js', dest: 'src/engine/stats.js' },
+    { src: 'src/engine/goal.js', dest: 'src/engine/goal.js' },
+    { src: 'src/engine/pools.js', dest: 'src/engine/pools.js' },
+    { src: 'src/engine/scheduler.js', dest: 'src/engine/scheduler.js' },
     { src: 'src/data/engine-store.js', dest: 'src/data/engine-store.js' },
     { src: 'src/engine/index.js', dest: 'src/engine/index.js' },
     { src: 'vendor/firebase-sync.bundle.js', dest: 'vendor/firebase-sync.bundle.js' }
