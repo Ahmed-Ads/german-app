@@ -720,10 +720,18 @@ registerSwUpgradeSuite({
 });
 
 registerSwUpgradeSuite({
-  suiteTitle: 'Stage 4g-2 upgrade (v46 -> v47)',
-  testTitle: 'upgrades v46 -> v47 in one reload with 0 console errors and offline start',
+  suiteTitle: 'Stage 4g-2 upgrade (v46 -> current build)',
+  testTitle: 'upgrades v46 -> current build in one reload with 0 console errors and offline start',
   fixtureFileName: 'old_sw_v46.js',
   expectedPrevCache: 'deutsch-lernen-v46',
+  requireSingleStep: false
+});
+
+registerSwUpgradeSuite({
+  suiteTitle: 'Stage 4g-3 upgrade (v47 -> v48)',
+  testTitle: 'upgrades v47 -> v48 in one reload with 0 console errors and offline start',
+  fixtureFileName: 'old_sw_v47.js',
+  expectedPrevCache: 'deutsch-lernen-v47',
   requireSingleStep: true
 });
 

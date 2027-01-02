@@ -1,6 +1,6 @@
 // Service Worker for Kanz PWA
-// Cache Version: v47 (Stage 4g-2: session engine module, review summary and pure session state reducers)
-const CACHE_NAME = 'deutsch-lernen-v47';
+// Cache Version: v48 (Stage 4g-3: conjugation answer checker and session exercise reducers in the engine)
+const CACHE_NAME = 'deutsch-lernen-v48';
 
 // Critical precache assets: Service Worker installation MUST fail if any of these cannot be cached,
 // ensuring the previous Service Worker remains active and clients are not left in a broken state.
@@ -14,27 +14,27 @@ const CRITICAL_ASSETS = [
   './fonts/fonts.css',
   './fonts/plex-arabic-400.woff2',
   './fonts/plex-latin-400.woff2',
-  './src/core/dates.js?v=47',
-  './src/core/text.js?v=47',
-  './src/core/srs-pure.js?v=47',
-  './src/data/keys.js?v=47',
-  './src/data/storage-port.js?v=47',
-  './src/engine/config.js?v=47',
-  './src/engine/ids.js?v=47',
-  './src/engine/answer.js?v=47',
-  './src/engine/state.js?v=47',
-  './src/engine/srs.js?v=47',
-  './src/engine/starred.js?v=47',
-  './src/engine/progress.js?v=47',
-  './src/engine/unlocks.js?v=47',
-  './src/engine/stats.js?v=47',
-  './src/engine/goal.js?v=47',
-  './src/engine/pools.js?v=47',
-  './src/engine/scheduler.js?v=47',
-  './src/engine/transactions.js?v=47',
-  './src/engine/session.js?v=47',
-  './src/data/engine-store.js?v=47',
-  './src/engine/index.js?v=47'
+  './src/core/dates.js?v=48',
+  './src/core/text.js?v=48',
+  './src/core/srs-pure.js?v=48',
+  './src/data/keys.js?v=48',
+  './src/data/storage-port.js?v=48',
+  './src/engine/config.js?v=48',
+  './src/engine/ids.js?v=48',
+  './src/engine/answer.js?v=48',
+  './src/engine/state.js?v=48',
+  './src/engine/srs.js?v=48',
+  './src/engine/starred.js?v=48',
+  './src/engine/progress.js?v=48',
+  './src/engine/unlocks.js?v=48',
+  './src/engine/stats.js?v=48',
+  './src/engine/goal.js?v=48',
+  './src/engine/pools.js?v=48',
+  './src/engine/scheduler.js?v=48',
+  './src/engine/transactions.js?v=48',
+  './src/engine/session.js?v=48',
+  './src/data/engine-store.js?v=48',
+  './src/engine/index.js?v=48'
 ];
 
 // Optional assets: Fonts, icons, and sync modules are cached defensively. If any fails to download,

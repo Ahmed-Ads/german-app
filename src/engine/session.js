@@ -1,9 +1,10 @@
 /*!
- * src/engine/session.js - review, quiz, flashcard and review-control session
- * builders and pure state reducers (Stage 4g-2, extracted from index.html).
+ * src/engine/session.js - review, quiz, flashcard, review-control and
+ * conjugation session builders and pure state reducers (Stage 4g-2 / 4g-3,
+ * extracted from index.html).
  * Classic script: top-level declarations are globals for the inline app script.
  * No DOM, window, storage, Date or Math.random is touched here; state, queues,
- * categories and callbacks are injected by the caller.
+ * categories, content and callbacks are injected by the caller.
  */
 
 const SESSION_DEPS = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
@@ -166,6 +167,112 @@ function sessionWrittenSkipUndoPlan(view, catId, mode, idx, exState){
   };
 }
 
+/* ---------- conjugation session reducers (Stage 4g-3) ---------- */
+
+// Build a fresh conjugation run state. The two rng draws happen in literal
+// property order (pres pronoun, then pret pronoun) and are part of the
+// behavioural contract.
+function sessionNewConjState(sessionIndices, rng){
+  return {
+    sessionIndices,
+    currentIndex: 0,
+    currentStage: 1,
+    presPronounIdx: Math.floor(rng() * 6),
+    pretPronounIdx: Math.floor(rng() * 6),
+    stageResults: [],
+    score: 0,
+    answered: false,
+    runRecorded: false,
+    lastResult: null,
+    done: false,
+    missed: []
+  };
+}
+
+// Score one conjugation stage: marks the stage answered, chooses the pronoun
+// index for stages 2/3, runs the injected checker and records the result.
+// Returns null for an already answered stage or empty input.
+function sessionConjSubmit(state, inputVal, wordId, checkFn){
+  if(!state || state.answered) return null;
+  const val = (inputVal == null ? '' : String(inputVal)).trim();
+  if(!val) return null;
+  state.answered = true;
+  const stage = state.currentStage;
+  const pIdx = stage === 2 ? state.presPronounIdx : (stage === 3 ? state.pretPronounIdx : 2);
+  const res = checkFn(val, wordId, stage, pIdx);
+  state.stageResults.push(res.ok);
+  state.lastResult = res;
+  return res;
+}
+
+// Stage-4 run bookkeeping: records the run once, updates score/missed and
+// returns the applyResult plan for the UI (null when not a stage-4 run or the
+// run was already recorded).
+function sessionConjRecordRun(state, verbIdx){
+  if(!state || state.currentStage !== 4 || state.runRecorded) return null;
+  state.runRecorded = true;
+  const allOk = state.stageResults.length === 4 && state.stageResults.every(Boolean);
+  if(allOk) state.score++;
+  else state.missed.push({ verbIdx, stages: state.stageResults.slice() });
+  return { verbIdx, allOk };
+}
+
+// Advance after an answered conjugation stage: next stage, next verb with two
+// fresh pronoun rng draws and reset run fields, or done. Returns true when a
+// transition happened.
+function sessionConjAdvance(state, rng){
+  if(!state || !state.answered) return false;
+  if(state.currentStage < 4){
+    state.currentStage++;
+    state.answered = false;
+    state.lastResult = null;
+    return true;
+  }
+  if(state.currentIndex + 1 < state.sessionIndices.length){
+    state.currentIndex++;
+    state.currentStage = 1;
+    state.presPronounIdx = Math.floor(rng() * 6);
+    state.pretPronounIdx = Math.floor(rng() * 6);
+    state.stageResults = [];
+    state.answered = false;
+    state.runRecorded = false;
+    state.lastResult = null;
+    return true;
+  }
+  state.done = true;
+  return true;
+}
+
+/* ---------- single-word exercise answer / skip reducers (Stage 4g-3) ---------- */
+
+// Choice modes (listen / mcq / article / plural): begin the answer once and
+// compare the chosen option with the expected one. Returns null if already
+// answered.
+function sessionAnswerChoice(state, chosen, correct){
+  if(!sessionBeginAnswer(state)) return null;
+  return { ok: chosen === correct };
+}
+
+// Written mode: ignore already-answered states and empty input, mark answered
+// and evaluate through the injected evaluator (evaluateWrittenAnswer).
+function sessionAnswerWritten(state, inputVal, targetWord, category, evaluateFn){
+  if(!state || state.answered) return null;
+  const val = (inputVal == null ? '' : String(inputVal)).trim();
+  if(!val) return null;
+  state.answered = true;
+  const evalRes = evaluateFn(val, targetWord, category);
+  return { ok: evalRes.ok, evalRes, val };
+}
+
+// Written skip: guard already-answered, capture the threshold and the previous
+// counter. The UI performs setWordCount/maybeUnlockMore/renderExercise/toast.
+function sessionWrittenSkipPlan(state, catId, mode, idx, threshFn, getCountFn){
+  if(!state || state.answered) return null;
+  const th = threshFn(mode);
+  const prevCount = getCountFn(catId, mode, idx);
+  return { th, prevCount };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     buildQuizQueue: sessionBuildQuizQueue,
@@ -189,6 +296,13 @@ if (typeof module !== 'undefined' && module.exports) {
     reviewMasteredUndo: sessionReviewMasteredUndo,
     flashcardAnswer: sessionFlashcardAnswer,
     answeredTotal: sessionAnsweredTotal,
-    writtenSkipUndoPlan: sessionWrittenSkipUndoPlan
+    writtenSkipUndoPlan: sessionWrittenSkipUndoPlan,
+    newConjState: sessionNewConjState,
+    conjSubmit: sessionConjSubmit,
+    conjRecordRun: sessionConjRecordRun,
+    conjAdvance: sessionConjAdvance,
+    answerChoice: sessionAnswerChoice,
+    answerWritten: sessionAnswerWritten,
+    writtenSkipPlan: sessionWrittenSkipPlan
   };
 }

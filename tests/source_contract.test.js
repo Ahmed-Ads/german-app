@@ -298,14 +298,14 @@ describe('source contract: Stage 4d SRS and starred engine commands', () => {
     return text.slice(start, end);
   }
 
-  it('index.html loads the pure SRS/starred modules at v47 before the store and composition root', () => {
+  it('index.html loads the pure SRS/starred modules at v48 before the store and composition root', () => {
     const text = html();
-    assertContains(text, '<script src="src/engine/srs.js?v=47"></script>', 'srs.js script tag missing');
-    assertContains(text, '<script src="src/engine/starred.js?v=47"></script>', 'starred.js script tag missing');
-    const srsTag = text.indexOf('src/engine/srs.js?v=47');
-    const starredTag = text.indexOf('src/engine/starred.js?v=47');
-    const storeTag = text.indexOf('src/data/engine-store.js?v=47');
-    const rootTag = text.indexOf('src/engine/index.js?v=47');
+    assertContains(text, '<script src="src/engine/srs.js?v=48"></script>', 'srs.js script tag missing');
+    assertContains(text, '<script src="src/engine/starred.js?v=48"></script>', 'starred.js script tag missing');
+    const srsTag = text.indexOf('src/engine/srs.js?v=48');
+    const starredTag = text.indexOf('src/engine/starred.js?v=48');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=48');
+    const rootTag = text.indexOf('src/engine/index.js?v=48');
     expect(srsTag).toBeLessThan(starredTag);
     expect(starredTag).toBeLessThan(storeTag);
     expect(storeTag).toBeLessThan(rootTag);
@@ -391,15 +391,15 @@ describe('source contract: Stage 4e-1 progress and unlock engine modules', () =>
     return text.slice(start, end);
   }
 
-  it('index.html loads progress.js then unlocks.js at v47 before the store and composition root', () => {
+  it('index.html loads progress.js then unlocks.js at v48 before the store and composition root', () => {
     const text = html();
-    assertContains(text, '<script src="src/engine/progress.js?v=47"></script>', 'progress.js script tag missing');
-    assertContains(text, '<script src="src/engine/unlocks.js?v=47"></script>', 'unlocks.js script tag missing');
-    const starredTag = text.indexOf('src/engine/starred.js?v=47');
-    const progressTag = text.indexOf('src/engine/progress.js?v=47');
-    const unlocksTag = text.indexOf('src/engine/unlocks.js?v=47');
-    const storeTag = text.indexOf('src/data/engine-store.js?v=47');
-    const rootTag = text.indexOf('src/engine/index.js?v=47');
+    assertContains(text, '<script src="src/engine/progress.js?v=48"></script>', 'progress.js script tag missing');
+    assertContains(text, '<script src="src/engine/unlocks.js?v=48"></script>', 'unlocks.js script tag missing');
+    const starredTag = text.indexOf('src/engine/starred.js?v=48');
+    const progressTag = text.indexOf('src/engine/progress.js?v=48');
+    const unlocksTag = text.indexOf('src/engine/unlocks.js?v=48');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=48');
+    const rootTag = text.indexOf('src/engine/index.js?v=48');
     expect(starredTag).toBeLessThan(progressTag);
     expect(progressTag).toBeLessThan(unlocksTag);
     expect(unlocksTag).toBeLessThan(storeTag);
@@ -487,18 +487,18 @@ describe('source contract: Stage 4e-2 stats, goal, pool and scheduler engine mod
     return text.slice(start, end);
   }
 
-  it('index.html loads stats, goal, pools and scheduler at v47 in order before the store and composition root', () => {
+  it('index.html loads stats, goal, pools and scheduler at v48 in order before the store and composition root', () => {
     const text = html();
     const tags = ['stats', 'goal', 'pools', 'scheduler'];
     for (const name of tags) {
-      assertContains(text, `<script src="src/engine/${name}.js?v=47"></script>`, `${name}.js script tag missing`);
+      assertContains(text, `<script src="src/engine/${name}.js?v=48"></script>`, `${name}.js script tag missing`);
     }
-    const unlocksTag = text.indexOf('src/engine/unlocks.js?v=47');
-    const storeTag = text.indexOf('src/data/engine-store.js?v=47');
-    const rootTag = text.indexOf('src/engine/index.js?v=47');
+    const unlocksTag = text.indexOf('src/engine/unlocks.js?v=48');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=48');
+    const rootTag = text.indexOf('src/engine/index.js?v=48');
     let previous = unlocksTag;
     for (const name of tags) {
-      const tag = text.indexOf(`src/engine/${name}.js?v=47`);
+      const tag = text.indexOf(`src/engine/${name}.js?v=48`);
       expect(tag, `${name}.js must come after unlocks.js`).toBeGreaterThan(previous);
       previous = tag;
     }
@@ -647,13 +647,13 @@ describe('source contract: Stage 4f applyResult transaction, goal events and res
     return text.slice(start, end);
   }
 
-  it('index.html loads transactions.js at v47 after scheduler and before the store and composition root', () => {
+  it('index.html loads transactions.js at v48 after scheduler and before the store and composition root', () => {
     const text = html();
-    assertContains(text, '<script src="src/engine/transactions.js?v=47"></script>', 'transactions.js script tag missing');
-    const schedulerTag = text.indexOf('src/engine/scheduler.js?v=47');
-    const transactionsTag = text.indexOf('src/engine/transactions.js?v=47');
-    const storeTag = text.indexOf('src/data/engine-store.js?v=47');
-    const rootTag = text.indexOf('src/engine/index.js?v=47');
+    assertContains(text, '<script src="src/engine/transactions.js?v=48"></script>', 'transactions.js script tag missing');
+    const schedulerTag = text.indexOf('src/engine/scheduler.js?v=48');
+    const transactionsTag = text.indexOf('src/engine/transactions.js?v=48');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=48');
+    const rootTag = text.indexOf('src/engine/index.js?v=48');
     expect(schedulerTag).toBeGreaterThanOrEqual(0);
     expect(transactionsTag).toBeGreaterThan(schedulerTag);
     expect(transactionsTag).toBeLessThan(storeTag);
@@ -753,13 +753,13 @@ describe('source contract: Stage 4g-2 session engine module', () => {
     return text.slice(start, end);
   }
 
-  it('index.html loads session.js at v47 after transactions and before the store and composition root', () => {
+  it('index.html loads session.js at v48 after transactions and before the store and composition root', () => {
     const text = html();
-    assertContains(text, '<script src="src/engine/session.js?v=47"></script>', 'session.js script tag missing');
-    const transactionsTag = text.indexOf('src/engine/transactions.js?v=47');
-    const sessionTag = text.indexOf('src/engine/session.js?v=47');
-    const storeTag = text.indexOf('src/data/engine-store.js?v=47');
-    const rootTag = text.indexOf('src/engine/index.js?v=47');
+    assertContains(text, '<script src="src/engine/session.js?v=48"></script>', 'session.js script tag missing');
+    const transactionsTag = text.indexOf('src/engine/transactions.js?v=48');
+    const sessionTag = text.indexOf('src/engine/session.js?v=48');
+    const storeTag = text.indexOf('src/data/engine-store.js?v=48');
+    const rootTag = text.indexOf('src/engine/index.js?v=48');
     expect(transactionsTag).toBeGreaterThanOrEqual(0);
     expect(sessionTag).toBeGreaterThan(transactionsTag);
     expect(sessionTag).toBeLessThan(storeTag);
@@ -812,6 +812,105 @@ describe('source contract: Stage 4g-2 session engine module', () => {
     expect(renderReviewBlock).toContain('poolsGetReviewSummary(legacyEngine.state, CATEGORIES, todayStr())');
     expect(renderReviewBlock).not.toContain('const poolCount = learnedPool().length;');
     expect(renderReviewBlock).not.toContain('Object.keys(srsStore');
+  });
+});
+
+describe('source contract: Stage 4g-3 conjugation and single-word exercise moves', () => {
+  const html = () => readRepoFile('index.html');
+  const answerModule = () => readRepoFile('src/engine/answer.js');
+  const sessionModule = () => readRepoFile('src/engine/session.js');
+
+  function fnBlock(text, name, nextName) {
+    const start = text.indexOf(`function ${name}(`);
+    expect(start, `${name} wrapper is missing`).toBeGreaterThanOrEqual(0);
+    const end = text.indexOf(`function ${nextName}(`, start + 1);
+    expect(end, `${nextName} wrapper is missing`).toBeGreaterThan(start);
+    return text.slice(start, end);
+  }
+
+  it('index.html loads answer.js and session.js at v48 and no ALL_PRONOUNS duplicate remains', () => {
+    const text = html();
+    assertContains(text, '<script src="src/engine/answer.js?v=48"></script>', 'answer.js script tag missing');
+    assertContains(text, '<script src="src/engine/session.js?v=48"></script>', 'session.js script tag missing');
+    expect(text).not.toContain('const ALL_PRONOUNS');
+  });
+
+  it('answer.js owns and exports answerCheckConjAnswer and checkConjAnswer injects content and Arabic hints', () => {
+    const answer = answerModule();
+    assertContains(answer, "const CONJ_ALL_PRONOUNS = new Set(['ich', 'du', 'er', 'sie', 'es', 'wir', 'ihr']);", 'CONJ_ALL_PRONOUNS missing from answer.js');
+    assertContains(answer, 'function answerCheckConjAnswer(inputVal, wordId, stage, pronounIndex, ctx){', 'answerCheckConjAnswer logic missing from answer.js');
+    assertContains(answer, 'window.answerCheckConjAnswer = answerCheckConjAnswer;', 'answer.js must expose answerCheckConjAnswer globally');
+    assertContains(answer, 'module.exports = { verbSynonyms, evaluateWrittenAnswer, answerCheckConjAnswer };', 'answer.js must export answerCheckConjAnswer');
+    const fnStart = answer.indexOf('function answerCheckConjAnswer(');
+    const fnEnd = answer.indexOf('\nif(typeof window', fnStart);
+    const checkerBlock = answer.slice(fnStart, fnEnd);
+    expect(checkerBlock, 'answerCheckConjAnswer must not embed UI strings').not.toMatch(/[\u0600-\u06FF]/);
+
+    const wrapper = fnBlock(html(), 'checkConjAnswer', 'getVerbConjPool');
+    expect(wrapper).toContain('return answerCheckConjAnswer(inputVal, wordId, stage, pronounIndex, {');
+    expect(wrapper).toContain("categories: typeof CATEGORIES !== 'undefined' ? CATEGORIES : null,");
+    expect(wrapper).toContain("verbForms: (typeof VERB_FORMS !== 'undefined' && VERB_FORMS) ? VERB_FORMS : null,");
+    expect(wrapper).toContain("synonyms: typeof verbSynonyms === 'function' ? verbSynonyms : null,");
+    assertContains(wrapper, 'تنبيه: هذا فعل منفصل (trennbares Verb)، نسيت كتابة السابقة «${sep}» في بداية المصدر (${expected}).', 'start hint template missing from index.html');
+    assertContains(wrapper, 'تنبيه: هذا فعل منفصل (trennbares Verb)، يجب كتابة السابقة «${sep}» في النهاية (مثال: ${example}).', 'end hint template missing from index.html');
+    expect(wrapper, 'checkConjAnswer wrapper must not keep a second implementation')
+      .not.toMatch(/normalizeDe\(|pretDuAlt|stage === 4|CONJ_ALL_PRONOUNS/);
+  });
+
+  it('answer.js logic stays free of DOM, window, storage, Date and randomness outside its export block', () => {
+    const text = answerModule();
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    const exportIdx = code.indexOf("if(typeof window !== 'undefined'){");
+    expect(exportIdx).toBeGreaterThan(0);
+    const logic = code.slice(0, exportIdx);
+    for (const forbidden of ['window.', 'document.', 'localStorage', 'appStorage', 'new Date', 'Date.now', 'Math.random', 'showToast(', 'render(']) {
+      expect(logic, `src/engine/answer.js must not reference ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  it('session.js owns the conjugation and single-word reducers and exports them', () => {
+    const session = sessionModule();
+    for (const fn of [
+      'sessionNewConjState', 'sessionConjSubmit', 'sessionConjRecordRun', 'sessionConjAdvance',
+      'sessionAnswerChoice', 'sessionAnswerWritten', 'sessionWrittenSkipPlan'
+    ]) {
+      assertContains(session, `function ${fn}(`, `${fn} missing from session.js`);
+    }
+    for (const leaf of [
+      'newConjState: sessionNewConjState', 'conjSubmit: sessionConjSubmit',
+      'conjRecordRun: sessionConjRecordRun', 'conjAdvance: sessionConjAdvance',
+      'answerChoice: sessionAnswerChoice', 'answerWritten: sessionAnswerWritten',
+      'writtenSkipPlan: sessionWrittenSkipPlan'
+    ]) {
+      assertContains(session, leaf, `module.exports must expose ${leaf}`);
+    }
+  });
+
+  it('index.html wrappers and renderers delegate to session.js while keeping UI side effects', () => {
+    const text = html();
+    const newStateBlock = fnBlock(text, 'newConjState', 'renderConjExercise');
+    expect(newStateBlock).toContain('return sessionNewConjState(sessionIndices, function(){ return Math.random(); });');
+    expect(newStateBlock).not.toMatch(/presPronounIdx|stageResults|runRecorded/);
+
+    const conjBlock = fnBlock(text, 'renderConjExercise', 'pluralReady');
+    expect(conjBlock).toContain('const res = sessionConjSubmit(conjState, input.value, w.id, checkConjAnswer);');
+    expect(conjBlock).toContain('const runPlan = sessionConjRecordRun(conjState, verbIdx);');
+    expect(conjBlock).toContain("applyResult('verben', 'conj', runPlan.verbIdx, runPlan.allOk);");
+    expect(conjBlock).toContain('speak(res.expected);');
+    expect(conjBlock).toContain('if(!sessionConjAdvance(conjState, function(){ return Math.random(); })) return;');
+    expect(conjBlock).toContain('renderConjExercise();');
+    expect(conjBlock, 'conjugation scoring/advance logic must live in session.js')
+      .not.toMatch(/conjState\.stageResults\.push|conjState\.currentStage\+\+|conjState\.presPronounIdx = Math\.floor|conjState\.missed\.push/);
+
+    const questionBlock = fnBlock(text, 'renderQuestion', 'creditMasteryIfNew');
+    expect(questionBlock.match(/sessionAnswerChoice\(exState, el\.dataset\.val, /g) || []).toHaveLength(4);
+    expect(questionBlock).toContain('const answer = sessionAnswerWritten(exState, input.value, w, cat, evaluateWrittenAnswer);');
+    expect(questionBlock).toContain('const skipPlan = sessionWrittenSkipPlan(exState, cat.id, mode, idx, threshFor, getWordCount);');
+    expect(questionBlock).toContain('setWordCount(cat.id, mode, idx, th);');
+    expect(questionBlock).toContain('showToastWithAction(');
+    expect(questionBlock).toContain('sessionWrittenSkipUndoPlan(view, cat.id, mode, idx, exState)');
+    expect(questionBlock, 'single-word answer guards must live in session.js')
+      .not.toContain('exState.answered = true;');
   });
 });
 

@@ -428,22 +428,25 @@ const SESSION_MUTATIONS = [
   {
     name: 'conjugation stage-4 score increments by 2',
     targetId: 'conj-main-flow',
+    target: 'engine',
     patch: {
-      from: '      if(allOk) conjState.score++;',
-      to: '      if(allOk) conjState.score += 2;'
+      from: '  if(allOk) state.score++;',
+      to: '  if(allOk) state.score += 2;'
     }
   },
   {
     name: 'conjugation misses are not recorded',
     targetId: 'conj-main-flow',
+    target: 'engine',
     patch: {
-      from: '      else conjState.missed.push({ verbIdx, stages: conjState.stageResults.slice() });',
-      to: '      else { /* mutation: missed not recorded */ }'
+      from: '  else state.missed.push({ verbIdx, stages: state.stageResults.slice() });',
+      to: '  else { /* mutation: missed not recorded */ }'
     }
   },
   {
     name: 'conjugation stage-1 synonym acceptance disabled',
     targetId: 'conj-check-direct',
+    target: 'engine',
     patch: {
       from: "      if(cleanInput === normalizeDe(syn.n).replace(/\\s+/g, ' ').trim()){",
       to: '      if(false){'

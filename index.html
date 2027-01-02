@@ -92,27 +92,27 @@
 <script src="sync/firebase_adapter.js"></script>
 <script src="sync/sync_manager.js"></script>
 <script src="data/categories.js"></script>
-<script src="src/core/dates.js?v=47"></script>
-<script src="src/core/text.js?v=47"></script>
-<script src="src/core/srs-pure.js?v=47"></script>
-<script src="src/data/keys.js?v=47"></script>
-<script src="src/data/storage-port.js?v=47"></script>
-<script src="src/engine/config.js?v=47"></script>
-<script src="src/engine/ids.js?v=47"></script>
-<script src="src/engine/answer.js?v=47"></script>
-<script src="src/engine/state.js?v=47"></script>
-<script src="src/engine/srs.js?v=47"></script>
-<script src="src/engine/starred.js?v=47"></script>
-<script src="src/engine/progress.js?v=47"></script>
-<script src="src/engine/unlocks.js?v=47"></script>
-<script src="src/engine/stats.js?v=47"></script>
-<script src="src/engine/goal.js?v=47"></script>
-<script src="src/engine/pools.js?v=47"></script>
-<script src="src/engine/scheduler.js?v=47"></script>
-<script src="src/engine/transactions.js?v=47"></script>
-<script src="src/engine/session.js?v=47"></script>
-<script src="src/data/engine-store.js?v=47"></script>
-<script src="src/engine/index.js?v=47"></script>
+<script src="src/core/dates.js?v=48"></script>
+<script src="src/core/text.js?v=48"></script>
+<script src="src/core/srs-pure.js?v=48"></script>
+<script src="src/data/keys.js?v=48"></script>
+<script src="src/data/storage-port.js?v=48"></script>
+<script src="src/engine/config.js?v=48"></script>
+<script src="src/engine/ids.js?v=48"></script>
+<script src="src/engine/answer.js?v=48"></script>
+<script src="src/engine/state.js?v=48"></script>
+<script src="src/engine/srs.js?v=48"></script>
+<script src="src/engine/starred.js?v=48"></script>
+<script src="src/engine/progress.js?v=48"></script>
+<script src="src/engine/unlocks.js?v=48"></script>
+<script src="src/engine/stats.js?v=48"></script>
+<script src="src/engine/goal.js?v=48"></script>
+<script src="src/engine/pools.js?v=48"></script>
+<script src="src/engine/scheduler.js?v=48"></script>
+<script src="src/engine/transactions.js?v=48"></script>
+<script src="src/engine/session.js?v=48"></script>
+<script src="src/data/engine-store.js?v=48"></script>
+<script src="src/engine/index.js?v=48"></script>
 <script>
 /* ======================= FIREBASE BUNDLE LAZY LOADER ======================= */
 let _firebaseBundlePromise = null;
@@ -8188,133 +8188,16 @@ function renderVerbPanel(wordId){
 if(typeof window !== 'undefined'){ window.renderVerbPanel = renderVerbPanel; }
 
 /* ======================= VERBS CONJUGATION QUIZ (Release v1.18) ======================= */
-const ALL_PRONOUNS = new Set(['ich', 'du', 'er', 'sie', 'es', 'wir', 'ihr']);
-
 function checkConjAnswer(inputVal, wordId, stage, pronounIndex){
-  const cat = typeof CATEGORIES !== 'undefined' ? CATEGORIES.find(c => c.id === 'verben') : null;
-  const word = cat && Array.isArray(cat.words) ? cat.words.find(w => w.id === wordId) : null;
-  const vf = (typeof VERB_FORMS !== 'undefined' && VERB_FORMS) ? VERB_FORMS[wordId] : null;
-
-  if(!vf || !word){
-    return { ok: false, expected: '', altExpected: null, missingPrefix: false, hint: null, isSynonym: false };
-  }
-
-  let expected = '';
-  let altExpected = null;
-
-  if(stage === 1){
-    // Stage 1: Infinitive
-    expected = word.n;
-  } else if(stage === 2){
-    // Stage 2: Praesens for given pronoun
-    const pIdx = (Number.isInteger(pronounIndex) && pronounIndex >= 0 && pronounIndex < 6) ? pronounIndex : 0;
-    expected = (vf.pres && vf.pres[pIdx]) ? vf.pres[pIdx] : '';
-  } else if(stage === 3){
-    // Stage 3: Praeteritum for given pronoun
-    const pIdx = (Number.isInteger(pronounIndex) && pronounIndex >= 0 && pronounIndex < 6) ? pronounIndex : 0;
-    expected = (vf.pret && vf.pret[pIdx]) ? vf.pret[pIdx] : '';
-    if(pIdx === 1 && vf.pretDuAlt){
-      altExpected = vf.pretDuAlt;
-    }
-  } else if(stage === 4){
-    // Stage 4: Perfekt for er/sie/es
-    expected = vf.perfekt || '';
-  }
-
-  const cleanInput = normalizeDe(inputVal || '').replace(/\s+/g, ' ').trim();
-  const cleanExpected = normalizeDe(expected).replace(/\s+/g, ' ').trim();
-  const cleanAlt = altExpected ? normalizeDe(altExpected).replace(/\s+/g, ' ').trim() : null;
-
-  if(!cleanInput){
-    return { ok: false, expected, altExpected, missingPrefix: false, hint: null, isSynonym: false };
-  }
-
-  // --- STAGE 1: Infinitive (never accepts a leading pronoun; accepts synonyms) ---
-  if(stage === 1){
-    if(cleanInput === cleanExpected){
-      return { ok: true, expected, altExpected, missingPrefix: false, hint: null, isSynonym: false };
-    }
-    const syns = typeof verbSynonyms === 'function' ? verbSynonyms(wordId) : [];
-    for(const syn of syns){
-      if(cleanInput === normalizeDe(syn.n).replace(/\s+/g, ' ').trim()){
-        return { ok: true, expected, altExpected, missingPrefix: false, hint: null, isSynonym: true, matchedSynonym: syn };
-      }
-    }
-    if(vf.sep && expected.startsWith(vf.sep)){
-      const stem = expected.slice(vf.sep.length).trim();
-      if(cleanInput === normalizeDe(stem).replace(/\s+/g, ' ').trim()){
-        return {
-          ok: false,
-          expected,
-          altExpected,
-          missingPrefix: true,
-          hint: `تنبيه: هذا فعل منفصل (trennbares Verb)، نسيت كتابة السابقة «${vf.sep}» في بداية المصدر (${expected}).`,
-          isSynonym: false
-        };
-      }
-    }
-    return { ok: false, expected, altExpected, missingPrefix: false, hint: null, isSynonym: false };
-  }
-
-  // --- STAGES 2-4: Optional leading pronoun ---
-  let verbInput = cleanInput;
-  let pronounValid = true;
-
-  let allowedPronouns = null;
-  if(stage === 2 || stage === 3){
-    const pIdx = (Number.isInteger(pronounIndex) && pronounIndex >= 0 && pronounIndex < 6) ? pronounIndex : 0;
-    if(pIdx === 0) allowedPronouns = new Set(['ich']);
-    else if(pIdx === 1) allowedPronouns = new Set(['du']);
-    else if(pIdx === 2) allowedPronouns = new Set(['er', 'sie', 'es']);
-    else if(pIdx === 3) allowedPronouns = new Set(['wir']);
-    else if(pIdx === 4) allowedPronouns = new Set(['ihr']);
-    else if(pIdx === 5) allowedPronouns = new Set(['sie']); // lowercase normalized
-  } else if(stage === 4){
-    allowedPronouns = new Set(['er', 'sie', 'es']);
-  }
-
-  const pronounMatch = cleanInput.match(/^([a-zäöüß]+)\s+(.+)$/i);
-  if(pronounMatch){
-    const leadingWord = pronounMatch[1].toLowerCase();
-    if(ALL_PRONOUNS.has(leadingWord)){
-      if(allowedPronouns && allowedPronouns.has(leadingWord)){
-        verbInput = pronounMatch[2].trim();
-      } else {
-        pronounValid = false;
-      }
-    }
-  }
-
-  if(!pronounValid){
-    return { ok: false, expected, altExpected, missingPrefix: false, hint: null, isSynonym: false };
-  }
-
-  if(verbInput === cleanExpected || (cleanAlt && verbInput === cleanAlt)){
-    return { ok: true, expected, altExpected, missingPrefix: false, hint: null, isSynonym: false };
-  }
-
-  // Check for missing separable prefix in stages 2 & 3:
-  let missingPrefix = false;
-  let hint = null;
-
-  if(vf.sep && (stage === 2 || stage === 3)){
-    if(expected.endsWith(' ' + vf.sep)){
-      const stem = expected.slice(0, -(vf.sep.length + 1)).trim();
-      if(verbInput === normalizeDe(stem).replace(/\s+/g, ' ').trim()){
-        missingPrefix = true;
-        hint = `تنبيه: هذا فعل منفصل (trennbares Verb)، يجب كتابة السابقة «${vf.sep}» في النهاية (مثال: ${expected}).`;
-      }
-    }
-    if(!missingPrefix && altExpected && altExpected.endsWith(' ' + vf.sep)){
-      const stem = altExpected.slice(0, -(vf.sep.length + 1)).trim();
-      if(verbInput === normalizeDe(stem).replace(/\s+/g, ' ').trim()){
-        missingPrefix = true;
-        hint = `تنبيه: هذا فعل منفصل (trennbares Verb)، يجب كتابة السابقة «${vf.sep}» في النهاية (مثال: ${altExpected}).`;
-      }
-    }
-  }
-
-  return { ok: false, expected, altExpected, missingPrefix, hint, isSynonym: false };
+  return answerCheckConjAnswer(inputVal, wordId, stage, pronounIndex, {
+    categories: typeof CATEGORIES !== 'undefined' ? CATEGORIES : null,
+    verbForms: (typeof VERB_FORMS !== 'undefined' && VERB_FORMS) ? VERB_FORMS : null,
+    synonyms: typeof verbSynonyms === 'function' ? verbSynonyms : null,
+    missingPrefixStartHint: (sep, expected) =>
+      `تنبيه: هذا فعل منفصل (trennbares Verb)، نسيت كتابة السابقة «${sep}» في بداية المصدر (${expected}).`,
+    missingPrefixEndHint: (sep, example) =>
+      `تنبيه: هذا فعل منفصل (trennbares Verb)، يجب كتابة السابقة «${sep}» في النهاية (مثال: ${example}).`
+  });
 }
 
 function getVerbConjPool(){
@@ -8332,20 +8215,7 @@ function computeConjMasteredCount(){
 let conjState = null;
 
 function newConjState(sessionIndices){
-  return {
-    sessionIndices,
-    currentIndex: 0,
-    currentStage: 1,
-    presPronounIdx: Math.floor(Math.random() * 6),
-    pretPronounIdx: Math.floor(Math.random() * 6),
-    stageResults: [],
-    score: 0,
-    answered: false,
-    runRecorded: false,
-    lastResult: null,
-    done: false,
-    missed: []
-  };
+  return sessionNewConjState(sessionIndices, function(){ return Math.random(); });
 }
 
 function renderConjExercise(){
@@ -8500,23 +8370,13 @@ function renderConjExercise(){
   renderUmlautBar(input);
 
   function submit(){
-    if(conjState.answered) return;
-    const val = input.value.trim();
-    if(!val) return;
-    conjState.answered = true;
-
-    const pIdx = stage === 2 ? conjState.presPronounIdx : (stage === 3 ? conjState.pretPronounIdx : 2);
-    const res = checkConjAnswer(val, w.id, stage, pIdx);
-    conjState.stageResults.push(res.ok);
-    conjState.lastResult = res;
+    const res = sessionConjSubmit(conjState, input.value, w.id, checkConjAnswer);
+    if(!res) return;
 
     // FIX 3: Run applyResult immediately upon stage-4 answer submission so run is not lost on back navigation
-    if(stage === 4 && !conjState.runRecorded){
-      conjState.runRecorded = true;
-      const allOk = conjState.stageResults.length === 4 && conjState.stageResults.every(Boolean);
-      if(allOk) conjState.score++;
-      else conjState.missed.push({ verbIdx, stages: conjState.stageResults.slice() });
-      applyResult('verben', 'conj', verbIdx, allOk);
+    const runPlan = sessionConjRecordRun(conjState, verbIdx);
+    if(runPlan){
+      applyResult('verben', 'conj', runPlan.verbIdx, runPlan.allOk);
     }
 
     speak(res.expected);
@@ -8547,30 +8407,11 @@ function renderConjExercise(){
 
   let advancing = false;
   function advance(){
-    if(!conjState || !conjState.answered || advancing) return;
+    if(advancing) return;
+    // FIX 3: applyResult already ran on stage 4 submit; advance only navigates
+    if(!sessionConjAdvance(conjState, function(){ return Math.random(); })) return;
     advancing = true;
-    if(conjState.currentStage < 4){
-      conjState.currentStage++;
-      conjState.answered = false;
-      conjState.lastResult = null;
-      renderConjExercise();
-    } else {
-      // FIX 3: applyResult already ran on stage 4 submit; advance only navigates
-      if(conjState.currentIndex + 1 < conjState.sessionIndices.length){
-        conjState.currentIndex++;
-        conjState.currentStage = 1;
-        conjState.presPronounIdx = Math.floor(Math.random() * 6);
-        conjState.pretPronounIdx = Math.floor(Math.random() * 6);
-        conjState.stageResults = [];
-        conjState.answered = false;
-        conjState.runRecorded = false;
-        conjState.lastResult = null;
-        renderConjExercise();
-      } else {
-        conjState.done = true;
-        renderConjExercise();
-      }
-    }
+    renderConjExercise();
   }
 
   submitBtn.addEventListener('click', submit);
@@ -11426,10 +11267,9 @@ function renderQuestion(cat, mode, idx, w){
 
     zone.querySelectorAll('.opt').forEach(el=>{
       el.addEventListener('click', ()=>{
-        if(exState.answered) return;
-        exState.answered = true;
-        const chosen = el.dataset.val;
-        const ok = chosen === w.ar;
+        const answer = sessionAnswerChoice(exState, el.dataset.val, w.ar);
+        if(!answer) return;
+        const ok = answer.ok;
         markAnswerOptions(zone, w.ar, el, w.ar);
         applyResult(cat.id, mode, idx, ok);
         speak(correctDe);
@@ -11460,11 +11300,10 @@ function renderQuestion(cat, mode, idx, w){
     `;
     zone.querySelectorAll('.opt').forEach(el=>{
       el.addEventListener('click', ()=>{
-        if(exState.answered) return;
-        exState.answered = true;
+        const answer = sessionAnswerChoice(exState, el.dataset.val, correctText);
+        if(!answer) return;
         hideReviewControls();
-        const chosen = el.dataset.val;
-        const ok = chosen === correctText;
+        const ok = answer.ok;
         markAnswerOptions(zone, correctText, el, correctText);
         applyResult(cat.id, mode, idx, ok);
         speak(correctText);
@@ -11502,13 +11341,11 @@ function renderQuestion(cat, mode, idx, w){
     renderUmlautBar(input);
     const correctText = `${w.a?w.a+' ':''}${w.n}`;
     function submit(){
-      if(exState.answered) return;
-      const val = input.value.trim();
-      if(!val) return;
-      exState.answered = true;
+      const answer = sessionAnswerWritten(exState, input.value, w, cat, evaluateWrittenAnswer);
+      if(!answer) return;
       hideReviewControls();
-      const evalRes = evaluateWrittenAnswer(val, w, cat);
-      const ok = evalRes.ok;
+      const evalRes = answer.evalRes;
+      const ok = answer.ok;
       applyResult(cat.id, mode, idx, ok);
       speak(correctText);
       const fb = document.getElementById('fb');
@@ -11547,9 +11384,10 @@ function renderQuestion(cat, mode, idx, w){
     const skipWordBtn = document.getElementById('skipWordBtn');
     if(skipWordBtn){
       skipWordBtn.addEventListener('click', ()=>{
-        if(exState.answered) return;
-        const th = threshFor(mode);
-        const prevCount = getWordCount(cat.id, mode, idx);
+        const skipPlan = sessionWrittenSkipPlan(exState, cat.id, mode, idx, threshFor, getWordCount);
+        if(!skipPlan) return;
+        const th = skipPlan.th;
+        const prevCount = skipPlan.prevCount;
         // Set this word's written counter to mastery threshold via setWordCount
         setWordCount(cat.id, mode, idx, th);
         maybeUnlockMore(cat.id, mode);
@@ -11593,10 +11431,9 @@ function renderQuestion(cat, mode, idx, w){
     `;
     zone.querySelectorAll('.opt').forEach(el=>{
       el.addEventListener('click', ()=>{
-        if(exState.answered) return;
-        exState.answered = true;
-        const chosen = el.dataset.val;
-        const ok = chosen === correctArt;
+        const answer = sessionAnswerChoice(exState, el.dataset.val, correctArt);
+        if(!answer) return;
+        const ok = answer.ok;
         markAnswerOptions(zone, correctArt, el, correctArt);
         applyResult(cat.id, mode, idx, ok);
         speak(`${correctArt} ${w.n}`);
@@ -11627,10 +11464,9 @@ function renderQuestion(cat, mode, idx, w){
     `;
     zone.querySelectorAll('.opt').forEach(el=>{
       el.addEventListener('click', ()=>{
-        if(exState.answered) return;
-        exState.answered = true;
-        const chosen = el.dataset.val;
-        const ok = chosen === correctText;
+        const answer = sessionAnswerChoice(exState, el.dataset.val, correctText);
+        if(!answer) return;
+        const ok = answer.ok;
         markAnswerOptions(zone, correctText, el, correctText);
         applyResult(cat.id, mode, idx, ok);
         speak(correctText);
