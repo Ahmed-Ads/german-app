@@ -24,6 +24,7 @@ export const ENGINE_RUNTIME_FILES = [
   'src/engine/pools.js',
   'src/engine/scheduler.js',
   'src/engine/transactions.js',
+  'src/engine/session.js',
   'src/data/engine-store.js',
   'src/engine/index.js'
 ];

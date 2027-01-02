@@ -275,10 +275,12 @@ describe('TASK 2 — Skip button handler & toast dismiss safety', () => {
     expect(undoMatch).not.toBeNull();
     const undoSrc = undoMatch[0];
     expect(undoSrc).toContain('setWordCount(cat.id, mode, idx, prevCount)');
-    expect(undoSrc).toContain("view.screen === 'exercise'");
-    expect(undoSrc).toContain('view.catId === cat.id');
-    expect(undoSrc).toContain("view.mode === 'written'");
-    expect(undoSrc).toContain('!exState.kind');
+    expect(undoSrc).toContain('sessionWrittenSkipUndoPlan(view, cat.id, mode, idx, exState)');
+    const sessionModule = fs.readFileSync(path.resolve(__dirname, '../src/engine/session.js'), 'utf8');
+    expect(sessionModule).toContain("view.screen === 'exercise'");
+    expect(sessionModule).toContain('view.catId === catId');
+    expect(sessionModule).toContain("view.mode === 'written'");
+    expect(sessionModule).toContain('(!exState || !exState.kind)');
   });
 
   it('dismissActionToast is defined in index.html and removes active toast from DOM', () => {

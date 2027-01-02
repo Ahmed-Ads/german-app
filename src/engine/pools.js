@@ -10,14 +10,19 @@ const POOLS_DEPS = (typeof module !== 'undefined' && module.exports && typeof re
   ? (function(){
       const config = require('./config.js');
       const srs = require('./srs.js');
+      const starred = require('./starred.js');
       return {
         threshFor: config.threshFor,
-        isMastered: srs.isMastered
+        isMastered: srs.isMastered,
+        srsDuePoolEntries: srs.srsDuePool,
+        starredPoolEntries: starred.starredPool
       };
     })()
   : {
       get threshFor(){ return threshFor; },
-      get isMastered(){ return srsIsMastered; }
+      get isMastered(){ return srsIsMastered; },
+      get srsDuePoolEntries(){ return srsDuePoolEntries; },
+      get starredPoolEntries(){ return starredPoolEntries; }
     };
 
 // Pool of {catId, idx} for every word the learner has already been
@@ -71,9 +76,29 @@ function poolsDifficultPool(state, categories, mode){
   return pool;
 }
 
+// Review-screen summary counts and due-article composition. Preserves the
+// inline renderReview semantics, including the article-less due word quirk
+// (srsCount can be > 0 while artTotal stays 0).
+function poolsGetReviewSummary(state, categories, today){
+  const poolCount = poolsLearnedPool(state, categories).length;
+  const diffCount = poolsDifficultPool(state, categories, 'mcq').length + poolsDifficultPool(state, categories, 'written').length;
+  const starredCount = POOLS_DEPS.starredPoolEntries(state, categories).filter(it => !(it.word && it.word.id && POOLS_DEPS.isMastered(state, it.word.id))).length;
+  const due = POOLS_DEPS.srsDuePoolEntries(state, categories, today);
+  const srsCount = due.length;
+  const hasSrsRecords = Object.keys(state.srs || {}).length > 0;
+
+  const artCounts = { der:0, die:0, das:0 };
+  due.forEach(item => {
+    const a = item.word && item.word.a;
+    if(a === 'der' || a === 'die' || a === 'das') artCounts[a]++;
+  });
+  return { poolCount, diffCount, starredCount, srsCount, artCounts, hasSrsRecords };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     learnedPool: poolsLearnedPool,
-    difficultPool: poolsDifficultPool
+    difficultPool: poolsDifficultPool,
+    getReviewSummary: poolsGetReviewSummary
   };
 }

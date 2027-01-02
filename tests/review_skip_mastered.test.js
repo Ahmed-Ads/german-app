@@ -341,8 +341,10 @@ describe('UI wiring (structural guards)', () => {
       'renderStarredReviewStep'
     ]);
 
+    const sessionModule = fs.readFileSync(path.join(rootDir, 'src', 'engine', 'session.js'), 'utf8');
     expect(shared).toContain('renderQuestion(realCat, actualMode');
-    expect(shared).toContain("renderQuestion(realCat, item.box >= 2 ? 'written' : 'mcq'");
+    expect(shared).toContain('renderQuestion(realCat, sessionSrsModeForItem(item)');
+    expect(sessionModule).toContain("return item.box >= 2 ? 'written' : 'mcq';");
     expect(shared).toContain("renderQuestion(realCat, 'mcq'");
     expect(shared).not.toMatch(/'article'|'plural'|'listen'/);
 

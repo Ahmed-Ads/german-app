@@ -264,6 +264,7 @@ function buildSite(customSiteDir = null, options = {}) {
     { src: 'src/engine/pools.js', dest: 'src/engine/pools.js' },
     { src: 'src/engine/scheduler.js', dest: 'src/engine/scheduler.js' },
     { src: 'src/engine/transactions.js', dest: 'src/engine/transactions.js' },
+    { src: 'src/engine/session.js', dest: 'src/engine/session.js' },
     { src: 'src/data/engine-store.js', dest: 'src/data/engine-store.js' },
     { src: 'src/engine/index.js', dest: 'src/engine/index.js' },
     { src: 'vendor/firebase-sync.bundle.js', dest: 'vendor/firebase-sync.bundle.js' }

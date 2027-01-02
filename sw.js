@@ -1,6 +1,6 @@
 // Service Worker for Kanz PWA
-// Cache Version: v46 (Stage 4f: applyResult transaction, goal events and reset command)
-const CACHE_NAME = 'deutsch-lernen-v46';
+// Cache Version: v47 (Stage 4g-2: session engine module, review summary and pure session state reducers)
+const CACHE_NAME = 'deutsch-lernen-v47';
 
 // Critical precache assets: Service Worker installation MUST fail if any of these cannot be cached,
 // ensuring the previous Service Worker remains active and clients are not left in a broken state.
@@ -14,26 +14,27 @@ const CRITICAL_ASSETS = [
   './fonts/fonts.css',
   './fonts/plex-arabic-400.woff2',
   './fonts/plex-latin-400.woff2',
-  './src/core/dates.js?v=46',
-  './src/core/text.js?v=46',
-  './src/core/srs-pure.js?v=46',
-  './src/data/keys.js?v=46',
-  './src/data/storage-port.js?v=46',
-  './src/engine/config.js?v=46',
-  './src/engine/ids.js?v=46',
-  './src/engine/answer.js?v=46',
-  './src/engine/state.js?v=46',
-  './src/engine/srs.js?v=46',
-  './src/engine/starred.js?v=46',
-  './src/engine/progress.js?v=46',
-  './src/engine/unlocks.js?v=46',
-  './src/engine/stats.js?v=46',
-  './src/engine/goal.js?v=46',
-  './src/engine/pools.js?v=46',
-  './src/engine/scheduler.js?v=46',
-  './src/engine/transactions.js?v=46',
-  './src/data/engine-store.js?v=46',
-  './src/engine/index.js?v=46'
+  './src/core/dates.js?v=47',
+  './src/core/text.js?v=47',
+  './src/core/srs-pure.js?v=47',
+  './src/data/keys.js?v=47',
+  './src/data/storage-port.js?v=47',
+  './src/engine/config.js?v=47',
+  './src/engine/ids.js?v=47',
+  './src/engine/answer.js?v=47',
+  './src/engine/state.js?v=47',
+  './src/engine/srs.js?v=47',
+  './src/engine/starred.js?v=47',
+  './src/engine/progress.js?v=47',
+  './src/engine/unlocks.js?v=47',
+  './src/engine/stats.js?v=47',
+  './src/engine/goal.js?v=47',
+  './src/engine/pools.js?v=47',
+  './src/engine/scheduler.js?v=47',
+  './src/engine/transactions.js?v=47',
+  './src/engine/session.js?v=47',
+  './src/data/engine-store.js?v=47',
+  './src/engine/index.js?v=47'
 ];
 
 // Optional assets: Fonts, icons, and sync modules are cached defensively. If any fails to download,
