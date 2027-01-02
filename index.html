@@ -92,26 +92,27 @@
 <script src="sync/firebase_adapter.js"></script>
 <script src="sync/sync_manager.js"></script>
 <script src="data/categories.js"></script>
-<script src="src/core/dates.js?v=46"></script>
-<script src="src/core/text.js?v=46"></script>
-<script src="src/core/srs-pure.js?v=46"></script>
-<script src="src/data/keys.js?v=46"></script>
-<script src="src/data/storage-port.js?v=46"></script>
-<script src="src/engine/config.js?v=46"></script>
-<script src="src/engine/ids.js?v=46"></script>
-<script src="src/engine/answer.js?v=46"></script>
-<script src="src/engine/state.js?v=46"></script>
-<script src="src/engine/srs.js?v=46"></script>
-<script src="src/engine/starred.js?v=46"></script>
-<script src="src/engine/progress.js?v=46"></script>
-<script src="src/engine/unlocks.js?v=46"></script>
-<script src="src/engine/stats.js?v=46"></script>
-<script src="src/engine/goal.js?v=46"></script>
-<script src="src/engine/pools.js?v=46"></script>
-<script src="src/engine/scheduler.js?v=46"></script>
-<script src="src/engine/transactions.js?v=46"></script>
-<script src="src/data/engine-store.js?v=46"></script>
-<script src="src/engine/index.js?v=46"></script>
+<script src="src/core/dates.js?v=47"></script>
+<script src="src/core/text.js?v=47"></script>
+<script src="src/core/srs-pure.js?v=47"></script>
+<script src="src/data/keys.js?v=47"></script>
+<script src="src/data/storage-port.js?v=47"></script>
+<script src="src/engine/config.js?v=47"></script>
+<script src="src/engine/ids.js?v=47"></script>
+<script src="src/engine/answer.js?v=47"></script>
+<script src="src/engine/state.js?v=47"></script>
+<script src="src/engine/srs.js?v=47"></script>
+<script src="src/engine/starred.js?v=47"></script>
+<script src="src/engine/progress.js?v=47"></script>
+<script src="src/engine/unlocks.js?v=47"></script>
+<script src="src/engine/stats.js?v=47"></script>
+<script src="src/engine/goal.js?v=47"></script>
+<script src="src/engine/pools.js?v=47"></script>
+<script src="src/engine/scheduler.js?v=47"></script>
+<script src="src/engine/transactions.js?v=47"></script>
+<script src="src/engine/session.js?v=47"></script>
+<script src="src/data/engine-store.js?v=47"></script>
+<script src="src/engine/index.js?v=47"></script>
 <script>
 /* ======================= FIREBASE BUNDLE LAZY LOADER ======================= */
 let _firebaseBundlePromise = null;
@@ -9571,18 +9572,7 @@ function renderSections(){
 
 /* ======================= REVIEW (existing review cards) ======================= */
 function renderReview(){
-  const poolCount = learnedPool().length;
-  const diffCount = difficultPool('mcq').length + difficultPool('written').length;
-  const starredCount = starredPool().filter(it => !(it.word && it.word.id && isMastered(it.word.id))).length;
-  const due = srsDuePool();
-  const srsCount = due.length;
-  const hasSrsRecords = Object.keys(srsStore || {}).length > 0;
-
-  const artCounts = { der:0, die:0, das:0 };
-  due.forEach(item => {
-    const a = item.word && item.word.a;
-    if(a === 'der' || a === 'die' || a === 'das') artCounts[a]++;
-  });
+  const { poolCount, diffCount, starredCount, srsCount, artCounts, hasSrsRecords } = poolsGetReviewSummary(legacyEngine.state, CATEGORIES, todayStr());
   const artTotal = artCounts.der + artCounts.die + artCounts.das;
   const segments = ['der','die','das']
     .filter(a => artCounts[a] > 0)
@@ -10614,7 +10604,7 @@ function renderQuiz(cat){
   if(!exState || exState.catId !== cat.id || exState.mode !== 'quiz'){
     exState = {
       catId: cat.id, mode:'quiz',
-      queue: shuffle(cat.words.map((_,i)=>i)),
+      queue: sessionBuildQuizQueue(cat, shuffle),
       pos: 0, correct: 0, wrongCount: 0, answered:false
     };
   }
@@ -10661,13 +10651,12 @@ function renderQuiz(cat){
   `;
   zone.querySelectorAll('.opt').forEach(el=>{
     el.addEventListener('click', ()=>{
-      if(exState.answered) return;
-      exState.answered = true;
+      if(!sessionBeginAnswer(exState)) return;
       const chosen = el.dataset.val;
       const ok = chosen === correctText;
       markAnswerOptions(zone, correctText, el, correctText);
-      if(ok){ exState.correct++; }
-      else { exState.wrongCount++; reinforceWord(cat.id, idx); }
+      sessionScoreAnswer(exState, ok);
+      if(!ok) reinforceWord(cat.id, idx);
       recordActivity(ok);
       refreshGoalDisplay();
       speak(correctText);
@@ -10676,7 +10665,7 @@ function renderQuiz(cat){
       document.getElementById('nextBtn').classList.add('show');
     });
   });
-  document.getElementById('nextBtn').addEventListener('click', ()=>{ exState.pos++; renderQuiz(cat); });
+  document.getElementById('nextBtn').addEventListener('click', ()=>{ sessionNextPosition(exState); renderQuiz(cat); });
 }
 
 // ---- Review mode (per-category "مراجعة القسم" and global "مراجعة شاملة") ----
@@ -10687,10 +10676,7 @@ function renderQuiz(cat){
 const NO_PLURAL_LABEL = 'لا يوجد جمع لهذه الكلمة';
 
 function reviewTotalQ(queue){
-  return queue.reduce((sum, it) => {
-    const c = CATEGORIES.find(x => x.id === it.catId);
-    return sum + (c.hasArticles ? 2 : 1);
-  }, 0);
+  return sessionReviewTotalQ(queue, CATEGORIES);
 }
 
 function reviewControlRowHtml(){
@@ -10727,19 +10713,18 @@ function attachReviewControls(opts){
   const steps = opts.steps || 1;
   const advance = typeof opts.advance === 'function' ? opts.advance : ()=> renderExercise();
   skipBtn.addEventListener('click', ()=>{
-    if(!exState || exState.answered) return;
-    exState.skipped = (exState.skipped || 0) + steps;
+    if(!sessionReviewSkipStep(exState, steps)) return;
     advance();
   });
   masteredBtn.addEventListener('click', ()=>{
-    if(!exState || exState.answered) return;
-    const wid = resolveWordId(opts.catId, opts.idx);
-    if(!wid) return;
-    const prev = setMastered(opts.catId, opts.idx);
-    exState.masteredCount = (exState.masteredCount || 0) + 1;
-    exState.skipped = (exState.skipped || 0) + steps;
+    const plan = sessionReviewMasteredToggle(exState, steps, ()=>{
+      const wid = resolveWordId(opts.catId, opts.idx);
+      if(!wid) return null;
+      return { wid, prev: setMastered(opts.catId, opts.idx) };
+    });
+    if(!plan) return;
     showToastWithAction('تم تعليم الكلمة كمتقنة', 'تراجع', ()=>{
-      restoreMastered(wid, prev);
+      sessionReviewMasteredUndo(restoreMastered, plan);
       showToast('تم استعادة الكلمة للمراجعة');
     });
     advance();
@@ -10748,10 +10733,8 @@ function attachReviewControls(opts){
 
 function renderReviewCat(cat){
   if(!exState || exState.kind !== 'catReview' || exState.catId !== cat.id){
-    const queue = shuffle(cat.words
-      .map((w,i)=>({ catId: cat.id, idx: i }))
-      .filter(it => !(cat.words[it.idx] && cat.words[it.idx].id && isMastered(cat.words[it.idx].id))));
-    exState = { kind:'catReview', catId:cat.id, queue, pos:0, stage:0, correct:0, wrongCount:0, answered:false, totalQ: reviewTotalQ(queue) };
+    const queue = sessionBuildCatReviewQueue(cat, isMastered, shuffle);
+    exState = { kind:'catReview', catId:cat.id, queue, pos:0, stage:0, correct:0, wrongCount:0, answered:false, totalQ: sessionReviewTotalQ(queue, CATEGORIES) };
   }
   renderReviewScreen({
     backScreen:'modes', backLabel:'رجوع لأوضاع القسم',
@@ -10816,13 +10799,11 @@ function renderGlobalReviewModes(){
 
 function renderGlobalReviewStep(actualMode){
   if(!exState || exState.kind !== 'globalStep' || exState.actualMode !== actualMode){
-    const queue = shuffle(learnedPool());
+    const queue = sessionBuildGlobalReviewQueue(learnedPool(), shuffle);
     exState = { kind:'globalStep', actualMode, queue, pos:0, correct:0, wrongCount:0, answered:false };
   } else if(exState.answered){
     // learner just answered the previous question and hit "next" — score it and advance
-    if(exState.lastOk) exState.correct++; else exState.wrongCount++;
-    exState.pos++;
-    exState.answered = false;
+    sessionReviewAnswerStep(exState, exState.lastOk);
   }
 
   const queue = exState.queue;
@@ -10844,9 +10825,7 @@ function renderGlobalReviewStep(actualMode){
   }
 
   if(exState.pos >= queue.length){
-    const total = queue.length;
-    const skipped = exState.skipped || 0;
-    const answeredTotal = Math.max(0, total - skipped);
+    const answeredTotal = sessionAnsweredTotal(queue.length, exState.skipped);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة شاملة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
@@ -10929,12 +10908,10 @@ function renderDifficultModes(){
 
 function renderDifficultStep(actualMode){
   if(!exState || exState.kind !== 'diffStep' || exState.actualMode !== actualMode){
-    const queue = difficultPool(actualMode); // hardest-first, not shuffled on purpose
+    const queue = sessionBuildDifficultReviewQueue(difficultPool(actualMode));
     exState = { kind:'diffStep', actualMode, queue, pos:0, correct:0, wrongCount:0, answered:false };
   } else if(exState.answered){
-    if(exState.lastOk) exState.correct++; else exState.wrongCount++;
-    exState.pos++;
-    exState.answered = false;
+    sessionReviewAnswerStep(exState, exState.lastOk);
   }
 
   const queue = exState.queue;
@@ -10956,9 +10933,7 @@ function renderDifficultStep(actualMode){
   }
 
   if(exState.pos >= queue.length){
-    const total = queue.length;
-    const skipped = exState.skipped || 0;
-    const answeredTotal = Math.max(0, total - skipped);
+    const answeredTotal = sessionAnsweredTotal(queue.length, exState.skipped);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>بنك الكلمات الصعبة</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة وضع ${modeLabel(actualMode)}</span></div>
@@ -11009,8 +10984,7 @@ function renderReviewScreen(opts){
   }
 
   if(exState.pos >= queue.length){
-    const skipped = exState.skipped || 0;
-    const answeredTotal = Math.max(0, exState.totalQ - skipped);
+    const answeredTotal = sessionAnsweredTotal(exState.totalQ, exState.skipped);
     app.innerHTML = `
       ${headerHtml(true, opts.backLabel)}
       <div class="cat-title"><h2>${opts.headerTitle}</h2><span style="display:block;font-size:14px;color:var(--color-text-secondary);margin-top:4px;">نتيجة المراجعة</span></div>
@@ -11028,7 +11002,7 @@ function renderReviewScreen(opts){
   const cat = CATEGORIES.find(c => c.id === item.catId);
   const idx = item.idx;
   const w = cat.words[idx];
-  exState.answered = false;
+  sessionReviewStepStart(exState);
   const stageLabel = cat.hasArticles ? ` · خطوة ${exState.stage+1} من 2` : '';
 
   app.innerHTML = `
@@ -11041,12 +11015,7 @@ function renderReviewScreen(opts){
   const isLast = exState.pos+1 >= queue.length;
 
   function goNext(){
-    if(exState.stage === 0 && cat.hasArticles){
-      exState.stage = 1;
-    } else {
-      exState.pos++;
-      exState.stage = 0;
-    }
+    sessionReviewNextStage(exState, cat.hasArticles);
     renderReviewScreen(opts);
   }
 
@@ -11070,13 +11039,13 @@ function renderReviewScreen(opts){
     `;
     zone.querySelectorAll('.opt').forEach(el=>{
       el.addEventListener('click', ()=>{
-        if(exState.answered) return;
-        exState.answered = true;
+        if(!sessionBeginAnswer(exState)) return;
         hideReviewControls();
         const chosen = el.dataset.val;
         const ok = chosen === correctText;
         markAnswerOptions(zone, correctText, el, correctText);
-        if(ok){ exState.correct++; } else { exState.wrongCount++; reinforceWord(cat.id, idx); }
+        sessionScoreAnswer(exState, ok);
+        if(!ok) reinforceWord(cat.id, idx);
         recordActivity(ok);
         refreshGoalDisplay();
         speak(correctText);
@@ -11096,9 +11065,7 @@ function renderReviewScreen(opts){
       idx,
       steps: cat.hasArticles ? 2 : 1,
       advance: ()=>{
-        exState.pos++;
-        exState.stage = 0;
-        exState.answered = false;
+        sessionReviewAdvance(exState, true);
         renderReviewScreen(opts);
       }
     });
@@ -11121,12 +11088,12 @@ function renderReviewScreen(opts){
   `;
   zone.querySelectorAll('.opt').forEach(el=>{
     el.addEventListener('click', ()=>{
-      if(exState.answered) return;
-      exState.answered = true;
+      if(!sessionBeginAnswer(exState)) return;
       const chosen = el.dataset.val;
       const ok = chosen === correctText;
       markAnswerOptions(zone, correctText, el, correctText);
-      if(ok){ exState.correct++; } else { exState.wrongCount++; if(w.pl) reinforcePlural(cat.id, idx); }
+      sessionScoreAnswer(exState, ok);
+      if(!ok && w.pl) reinforcePlural(cat.id, idx);
       speak(w.pl || w.n);
       const fb = document.getElementById('fb');
       fb.innerHTML = `<div class="fb-box"><div class="fb-status-line ${ok?'ok':'bad'}"><span></span></div>${noteLine(w) + sentenceLine(w)}</div>`;
@@ -11152,7 +11119,7 @@ function renderFlashcards(){
     exState = {
       kind: 'flashcards',
       catId: cat.id,
-      queue: shuffle(cat.words.map((w, idx) => ({ catId: cat.id, cat, idx, word: w }))),
+      queue: sessionBuildFlashcardQueue(cat, shuffle),
       pos: 0,
       known: 0,
       repeated: 0
@@ -11236,20 +11203,18 @@ function renderFlashcards(){
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'modes', catId: cat.id}));
 
   document.getElementById('fcKnowBtn').addEventListener('click', ()=>{
-    exState.known++;
+    sessionFlashcardAnswer(exState, true);
     recordActivity(true, item.catId, item.idx);
     refreshGoalDisplay();
     updateSrs(item.catId, item.idx, true, 'flashcard');
-    exState.pos++;
     renderFlashcards();
   });
 
   document.getElementById('fcRepeatBtn').addEventListener('click', ()=>{
-    exState.repeated++;
+    sessionFlashcardAnswer(exState, false);
     recordActivity(false, item.catId, item.idx);
     refreshGoalDisplay();
     updateSrs(item.catId, item.idx, false, 'flashcard');
-    exState.pos++;
     renderFlashcards();
   });
 }
@@ -11316,12 +11281,10 @@ function renderStarredList(){
 
 function renderSrsReviewStep(){
   if(!exState || exState.kind !== 'srsStep'){
-    const queue = shuffle(srsDuePool());
+    const queue = sessionBuildSrsReviewQueue(srsDuePool(), shuffle);
     exState = { kind:'srsStep', queue, pos:0, correct:0, wrongCount:0, answered:false };
   } else if(exState.answered){
-    if(exState.lastOk) exState.correct++; else exState.wrongCount++;
-    exState.pos++;
-    exState.answered = false;
+    sessionReviewAnswerStep(exState, exState.lastOk);
   }
 
   const queue = exState.queue;
@@ -11352,9 +11315,7 @@ function renderSrsReviewStep(){
   }
 
   if(exState.pos >= queue.length){
-    const total = queue.length;
-    const skipped = exState.skipped || 0;
-    const answeredTotal = Math.max(0, total - skipped);
+    const answeredTotal = sessionAnsweredTotal(queue.length, exState.skipped);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للرئيسية')}
       <div class="cat-title"><h2>مراجعة اليوم الذكية (SRS)</h2></div>
@@ -11380,17 +11341,15 @@ function renderSrsReviewStep(){
   document.getElementById('backBtn').addEventListener('click', ()=> goBack({screen:'home'}));
   // new or lapsed words (box 1) are reviewed by multiple choice; words already in box 2 or
   // higher are reviewed by typing, because retrieval from memory is what sets the next interval
-  renderQuestion(realCat, item.box >= 2 ? 'written' : 'mcq', item.idx, w);
+  renderQuestion(realCat, sessionSrsModeForItem(item), item.idx, w);
 }
 
 function renderStarredReviewStep(){
   if(!exState || exState.kind !== 'starStep'){
-    const queue = shuffle(starredPool().filter(it => !(it.word && it.word.id && isMastered(it.word.id))));
+    const queue = sessionBuildStarredReviewQueue(starredPool(), isMastered, shuffle);
     exState = { kind:'starStep', queue, pos:0, correct:0, wrongCount:0, answered:false };
   } else if(exState.answered){
-    if(exState.lastOk) exState.correct++; else exState.wrongCount++;
-    exState.pos++;
-    exState.answered = false;
+    sessionReviewAnswerStep(exState, exState.lastOk);
   }
 
   const queue = exState.queue;
@@ -11411,9 +11370,7 @@ function renderStarredReviewStep(){
   }
 
   if(exState.pos >= queue.length){
-    const total = queue.length;
-    const skipped = exState.skipped || 0;
-    const answeredTotal = Math.max(0, total - skipped);
+    const answeredTotal = sessionAnsweredTotal(queue.length, exState.skipped);
     app.innerHTML = `
       ${headerHtml(true,'رجوع للمميزة')}
       <div class="cat-title"><h2>تدريب الكلمات المميزة</h2></div>
@@ -11606,10 +11563,10 @@ function renderQuestion(cat, mode, idx, w){
           // Only re-render if learner is still on the exact same category written exercise.
           // Note: renderExercise passes exState.idx as lastIdx to pickQuestionIndex,
           // so after undo a DIFFERENT active word may appear; that is acceptable.
-          const stillSameExercise = view && view.screen === 'exercise' && view.catId === cat.id && view.mode === 'written' && (!exState || !exState.kind);
-          if(stillSameExercise){
+          const undoPlan = sessionWrittenSkipUndoPlan(view, cat.id, mode, idx, exState);
+          if(undoPlan.stillSameExercise){
             maybeUnlockMore(cat.id, mode);
-            exState = { catId: cat.id, mode, idx, answered: false };
+            exState = undoPlan.nextExState;
             renderExercise();
           } else {
             showToast('تم استعادة التقدم');
@@ -11694,8 +11651,7 @@ function renderQuestion(cat, mode, idx, w){
       idx,
       advance: ()=>{
         if(!exState) return;
-        exState.pos++;
-        exState.answered = false;
+        sessionReviewAdvance(exState, false);
         renderExercise();
       }
     });

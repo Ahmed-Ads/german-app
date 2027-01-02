@@ -340,33 +340,37 @@ const SESSION_MUTATIONS = [
   {
     name: 'review summary learned count (+1)',
     targetId: 'review-summary-populated',
+    target: 'engine',
     patch: {
-      from: '  const poolCount = learnedPool().length;',
-      to: '  const poolCount = learnedPool().length + 1;'
+      from: '  const poolCount = poolsLearnedPool(state, categories).length;',
+      to: '  const poolCount = poolsLearnedPool(state, categories).length + 1;'
     }
   },
   {
     name: 'category review queue filter ignores mastered words',
     targetId: 'review-cat-filtered-flow',
+    target: 'engine',
     patch: {
-      from: '      .filter(it => !(cat.words[it.idx] && cat.words[it.idx].id && isMastered(cat.words[it.idx].id))));',
-      to: '      .filter(it => true));'
+      from: '    .filter(it => !(cat.words[it.idx] && cat.words[it.idx].id && isMasteredFn(cat.words[it.idx].id))));',
+      to: '    .filter(it => true));'
     }
   },
   {
     name: 'SRS due queue shuffle removed',
     targetId: 'srs-written-flow',
+    target: 'engine',
     patch: {
-      from: '    const queue = shuffle(srsDuePool());',
-      to: '    const queue = srsDuePool();'
+      from: 'function sessionBuildSrsReviewQueue(pool, shuffleFn){\n  const doShuffle = shuffleFn || SESSION_DEPS.shuffle;\n  return doShuffle(pool);',
+      to: 'function sessionBuildSrsReviewQueue(pool, shuffleFn){\n  const doShuffle = shuffleFn || SESSION_DEPS.shuffle;\n  return pool;'
     }
   },
   {
     name: 'SRS box threshold raised from >=2 to >=3',
     targetId: 'srs-written-flow',
+    target: 'engine',
     patch: {
-      from: "  renderQuestion(realCat, item.box >= 2 ? 'written' : 'mcq', item.idx, w);",
-      to: "  renderQuestion(realCat, item.box >= 3 ? 'written' : 'mcq', item.idx, w);"
+      from: "  return item.box >= 2 ? 'written' : 'mcq';",
+      to: "  return item.box >= 3 ? 'written' : 'mcq';"
     }
   },
   {
@@ -380,9 +384,10 @@ const SESSION_MUTATIONS = [
   {
     name: 'flashcard queue shuffle removed',
     targetId: 'flashcards-jahreszeiten-end',
+    target: 'engine',
     patch: {
-      from: '      queue: shuffle(cat.words.map((w, idx) => ({ catId: cat.id, cat, idx, word: w }))),',
-      to: '      queue: cat.words.map((w, idx) => ({ catId: cat.id, cat, idx, word: w })),'
+      from: 'function sessionBuildFlashcardQueue(cat, shuffleFn){\n  const doShuffle = shuffleFn || SESSION_DEPS.shuffle;\n  return doShuffle(cat.words.map((w, idx) => ({ catId: cat.id, cat, idx, word: w })));',
+      to: 'function sessionBuildFlashcardQueue(cat, shuffleFn){\n  const doShuffle = shuffleFn || SESSION_DEPS.shuffle;\n  return cat.words.map((w, idx) => ({ catId: cat.id, cat, idx, word: w }));'
     }
   },
   {
@@ -396,25 +401,28 @@ const SESSION_MUTATIONS = [
   {
     name: 'mastered counter increments by 2',
     targetId: 'review-cat-mastered-skip-undo',
+    target: 'engine',
     patch: {
-      from: '    exState.masteredCount = (exState.masteredCount || 0) + 1;',
-      to: '    exState.masteredCount = (exState.masteredCount || 0) + 2;'
+      from: '  state.masteredCount = (state.masteredCount || 0) + 1;',
+      to: '  state.masteredCount = (state.masteredCount || 0) + 2;'
     }
   },
   {
     name: 'skip counter adds an extra step',
     targetId: 'review-cat-noarticles-flow',
+    target: 'engine',
     patch: {
-      from: '    exState.skipped = (exState.skipped || 0) + steps;\n    advance();',
-      to: '    exState.skipped = (exState.skipped || 0) + steps + 1;\n    advance();'
+      from: 'function sessionReviewSkipStep(state, steps){\n  if(!state || state.answered) return false;\n  state.skipped = (state.skipped || 0) + steps;',
+      to: 'function sessionReviewSkipStep(state, steps){\n  if(!state || state.answered) return false;\n  state.skipped = (state.skipped || 0) + steps + 1;'
     }
   },
   {
     name: 'mastered undo does not restore the SRS record',
     targetId: 'review-cat-mastered-skip-undo',
+    target: 'engine',
     patch: {
-      from: '      restoreMastered(wid, prev);',
-      to: '      /* mutation: restoreMastered(wid, prev); */'
+      from: '  restoreFn(plan.wid, plan.prev);',
+      to: '  /* mutation: restoreFn(plan.wid, plan.prev); */'
     }
   },
   {
@@ -452,25 +460,28 @@ const SESSION_MUTATIONS = [
   {
     name: 'quiz queue shuffle removed',
     targetId: 'quiz-flow',
+    target: 'engine',
     patch: {
-      from: '      queue: shuffle(cat.words.map((_,i)=>i)),',
-      to: '      queue: cat.words.map((_,i)=>i),'
+      from: 'function sessionBuildQuizQueue(cat, shuffleFn){\n  const doShuffle = shuffleFn || SESSION_DEPS.shuffle;\n  return doShuffle(cat.words.map((_,i)=>i));',
+      to: 'function sessionBuildQuizQueue(cat, shuffleFn){\n  const doShuffle = shuffleFn || SESSION_DEPS.shuffle;\n  return cat.words.map((_,i)=>i);'
     }
   },
   {
     name: 'difficult-bank sorted queue reversed',
     targetId: 'diff-mcq-flow',
+    target: 'engine',
     patch: {
-      from: '    const queue = difficultPool(actualMode); // hardest-first, not shuffled on purpose',
-      to: '    const queue = difficultPool(actualMode).slice().reverse(); // mutation'
+      from: 'function sessionBuildDifficultReviewQueue(pool){\n  return pool;',
+      to: 'function sessionBuildDifficultReviewQueue(pool){\n  return pool.slice().reverse();'
     }
   },
   {
     name: 'global review learned queue shuffle removed',
     targetId: 'global-mcq-flow',
+    target: 'engine',
     patch: {
-      from: '    const queue = shuffle(learnedPool());',
-      to: '    const queue = learnedPool();'
+      from: 'function sessionBuildGlobalReviewQueue(pool, shuffleFn){\n  const doShuffle = shuffleFn || SESSION_DEPS.shuffle;\n  return doShuffle(pool);',
+      to: 'function sessionBuildGlobalReviewQueue(pool, shuffleFn){\n  const doShuffle = shuffleFn || SESSION_DEPS.shuffle;\n  return pool;'
     }
   },
   {
@@ -492,9 +503,14 @@ describe('session characterization mutation self-tests', () => {
       let detected = false;
       let detail = '';
       try {
+        const mutationOptions = mutation.target === 'engine'
+          ? { enginePatches: [mutation.patch] }
+          : mutation.target === 'fn'
+            ? { fnPatches: [mutation.patch] }
+            : { sessionPatches: [mutation.patch] };
         const replayed = replayScenario(
           { id: trace.id, seed: trace.seed, setup: trace.setup, actions: trace.actions },
-          { mutation: { sessionPatches: [mutation.patch] } }
+          { mutation: mutationOptions }
         );
         const diff = diffTrace(trace, replayed);
         detected = hasMismatch(diff);
