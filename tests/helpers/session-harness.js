@@ -116,7 +116,7 @@ function productionSessionSource() {
   if (cachedSource === null) {
     const html = readIndexHtml();
     const lines = html.split('\n');
-    const simpleConsts = ['MINI_SPEAK_SVG', 'KANZ_MARK_SVG', 'VERB_PRONOUNS', 'ALL_PRONOUNS', 'NO_PLURAL_LABEL'];
+    const simpleConsts = ['MINI_SPEAK_SVG', 'KANZ_MARK_SVG', 'VERB_PRONOUNS', 'NO_PLURAL_LABEL'];
     const constLines = [];
     for (const name of simpleConsts) {
       const line = lines.find((l) => l.startsWith(`const ${name} = `) && l.trimEnd().endsWith(';'));

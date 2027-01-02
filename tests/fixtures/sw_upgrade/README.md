@@ -62,4 +62,10 @@ This directory contains static, committed fixtures used exclusively by `tests/sw
    - **Source Commit:** `ec6e8c0` (Stage 4g-1 complete: golden session traces, SW cache v46)
    - **Extraction Command:** `git show ec6e8c0:sw.js > tests/fixtures/sw_upgrade/old_sw_v46.js`
    - **Key Signature:** Declares `const CACHE_NAME = 'deutsch-lernen-v46';`
-   - **Purpose:** Represents the genuine v46 Service Worker used by the v46 -> v47 upgrade scenario.
+   - **Purpose:** Represents the genuine v46 Service Worker used by the v46 -> current build upgrade scenario.
+
+11. **`old_sw_v47.js`**
+   - **Source Commit:** `88f0b88` (Stage 4g-2 complete: session engine module, review summary and pure session state reducers, SW cache v47)
+   - **Extraction Command:** `git show 88f0b88:sw.js > tests/fixtures/sw_upgrade/old_sw_v47.js`
+   - **Key Signature:** Declares `const CACHE_NAME = 'deutsch-lernen-v47';`
+   - **Purpose:** Represents the genuine v47 Service Worker used by the v47 -> v48 upgrade scenario.
